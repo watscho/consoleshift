@@ -1,0 +1,46 @@
+// Playing with a keyboard and mouse: keys become DualSense buttons, mouse or trackpad movement becomes the right stick
+#import <AppKit/AppKit.h>
+#include <chiaki/session.h>
+
+#define MOUSE_CODE 1000 // mouse codes: 1000 left button, 1001 right, 1002 middle and so on
+
+// A profile is the keys and the mouse settings for one game. It has one or two layouts, for example On Foot and Driving.
+// Ready-made profiles come from Games.m; the user can change them and add their own.
+@interface Keys : NSObject // main thread only
+@property (copy) void (^send)(ChiakiControllerState s);
+@property (copy) void (^onLayout)(void);   // the layout key was pressed
+@property (copy) void (^onProfiles)(void); // another profile was chosen, or the list changed
+@property (nonatomic) BOOL captured;       // NO releases everything that was pressed
+@property (nonatomic) double speed, dead;  // mouse speed; the part of the stick's travel that the game ignores
+@property (nonatomic) BOOL invert;
+
+@property (readonly) NSString *profile;             // id of the chosen one
+@property (readonly) NSArray<NSString *> *profiles; // ids: ready-made, then the user's own by name
+@property (readonly) NSArray<NSString *> *layouts;  // names of the chosen profile's layouts
+@property (nonatomic) int layout;                   // number of the active one
+@property (readonly) NSString *title;               // "GTA VI · Driving"
+- (NSString *)nameOf:(NSString *)profile;
+- (BOOL)isOwn:(NSString *)profile;
+- (void)choose:(NSString *)profile;
+- (void)add:(NSString *)name; // a copy of the chosen profile, and chooses it
+- (void)rename:(NSString *)name;
+- (void)remove;                                              // the chosen one, only the user's own
+- (NSData *)file;                                            // the chosen one, for another Mac
+- (NSDictionary *)read:(NSData *)d problem:(NSString **)why; // a profile out of such a file, nil if it is not one
+- (void)take:(NSDictionary *)read;                           // adds what read: returned as the user's own profile, and chooses it
+
++ (NSArray<NSString *> *)actions; // ids of everything a key can do
++ (NSString *)titleOf:(NSString *)action;
++ (NSString *)nameOf:(int)code;
++ (NSString *)shortOf:(int)code;                          // a shorter name for the drawing
++ (int)mouse:(NSEvent *)e;                                // code of the mouse button in this event
++ (int)modifier:(NSEvent *)e down:(BOOL *)d;              // code of the Shift, Control or Option key in this event, -1 if another
+- (int)code:(NSString *)action slot:(int)i layout:(int)l; // -1 if empty
+- (NSString *)set:(int)code action:(NSString *)action slot:(int)i layout:(int)l; // returns the action that lost this key
+- (NSDictionary *)keysOf:(int)l;                                                 // the whole layout, to put it back later
+- (void)putKeys:(NSDictionary *)d layout:(int)l;
+- (void)reset:(int)l;        // back to the ready-made keys
+- (BOOL)handle:(NSEvent *)e; // YES: the game took the event
+- (void)press:(int)code down:(BOOL)d;
+- (void)moveX:(double)dx y:(double)dy;
+@end

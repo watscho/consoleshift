@@ -1,0 +1,215 @@
+// Launch, the main window and quitting
+#import "AppInternal.h"
+
+App *gApp;
+
+@implementation App
+
+- (void)say:(NSString *)s {
+	if (s.length && (atomic_load(&gRest) || atomic_load(&gRestSent)))
+		s = @"Putting the PS5 in rest mode…"; // while going to rest mode, connection steps are not shown
+	dispatch_async(dispatch_get_main_queue(), ^{
+		self.status.stringValue = s ?: @"";
+		self.status.hidden = self.cancelBtn.hidden = !s.length;
+		[self syncIcon];
+	});
+}
+
+- (NSTextField *)label:(NSString *)s size:(CGFloat)sz {
+	NSTextField *l = [NSTextField wrappingLabelWithString:s];
+	l.font = [NSFont systemFontOfSize:sz];
+	l.selectable = NO;
+	return l;
+}
+
+- (void)syncPixels:(NSView *)v { // how big the picture is on screen, for the sharper picture
+	CGSize z = [v convertRectToBacking:v.bounds].size;
+	if (!CGSizeEqualToSize(z, self.player.pixels)) self.player.pixels = z;
+}
+
+- (void)buildWindow {
+	NSWindow *win = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1280, 720)
+	                                            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+	                                                      NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
+	                                              backing:NSBackingStoreBuffered
+	                                                defer:NO];
+	win.title = @"ConsoleShift";
+	win.releasedWhenClosed = NO;
+	win.delegate = self;
+	win.contentAspectRatio = NSMakeSize(16, 9);
+	win.minSize = NSMakeSize(640, 390);
+	win.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+	win.backgroundColor = NSColor.blackColor;
+	win.acceptsMouseMovedEvents = YES;
+	NSView *c = win.contentView;
+	c.wantsLayer = YES;
+	c.layer.backgroundColor = NSColor.blackColor.CGColor;
+	NSView *vv = [[NSView alloc] initWithFrame:c.bounds];
+	vv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+	vv.layer = self.player.layer;
+	vv.wantsLayer = YES;
+	[c addSubview:vv];
+	vv.postsFrameChangedNotifications = YES;
+	__weak App *me = self;
+	for (NSNotificationName n in @[ NSViewFrameDidChangeNotification, NSWindowDidChangeBackingPropertiesNotification ])
+		[NSNotificationCenter.defaultCenter addObserverForName:n
+		                                                object:n == NSViewFrameDidChangeNotification ? vv : nil
+		                                                 queue:nil
+		                                            usingBlock:^(NSNotification *x) { [me syncPixels:vv]; }];
+	self.status = [self label:@"" size:18];
+	self.status.textColor = NSColor.whiteColor;
+	self.status.alignment = NSTextAlignmentCenter;
+	self.status.translatesAutoresizingMaskIntoConstraints = NO;
+	[self.status setContentCompressionResistancePriority:200 forOrientation:NSLayoutConstraintOrientationHorizontal];
+	[c addSubview:self.status];
+	[NSLayoutConstraint activateConstraints:@[
+		[self.status.centerXAnchor constraintEqualToAnchor:c.centerXAnchor],
+		[self.status.centerYAnchor constraintEqualToAnchor:c.centerYAnchor],
+		[self.status.widthAnchor constraintLessThanOrEqualToConstant:620],
+		[self.status.widthAnchor constraintLessThanOrEqualToAnchor:c.widthAnchor constant:-24]
+	]];
+	self.cancelBtn = [NSButton buttonWithTitle:@"Back to Accounts" target:self action:@selector(disconnect:)];
+	self.cancelBtn.hidden = YES;
+	self.cancelBtn.translatesAutoresizingMaskIntoConstraints = NO;
+	[c addSubview:self.cancelBtn];
+	[NSLayoutConstraint activateConstraints:@[
+		[self.cancelBtn.centerXAnchor constraintEqualToAnchor:c.centerXAnchor],
+		[self.cancelBtn.topAnchor constraintEqualToAnchor:self.status.bottomAnchor constant:18]
+	]];
+	win.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+	[self buildSoundIn:c];
+	[self buildHomeIn:c];
+	[self buildBadgeIn:c];
+	[self buildNumbersIn:c];
+	[self buildHintIn:c];
+	[self buildTypingIn:c];
+	[self.pad start];
+	[self syncPad];
+	[win center];
+	self.win = win;
+	[self syncPixels:vv];
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)n {
+	[NSUserDefaults.standardUserDefaults registerDefaults:@{
+		@"picture" : @(PIC_1080),
+		@"fps" : @60,
+		@"volume" : @1.0,
+		@"replay" : @YES,
+		@"moment" : @30,
+		@"hints" : @YES,
+		@"menubar" : @YES,
+		@"typing" : @YES,
+		@"pad" : @YES,
+		@"padfx" : @YES
+	}];
+	NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+	if ([ud objectForKey:@"pic"]) { // setting from a version that had 4K first in the list
+		long old = [ud integerForKey:@"pic"];
+		[ud removeObjectForKey:@"pic"];
+		[ud setInteger:MAX(old - 1, 0) forKey:@"picture"]; // 1080p HDR instead of 4K
+	}
+	[ud removeObjectForKey:@"rate"]; // the bitrate choice was removed
+	self.player = [Player new];
+	__weak App *me = self;
+	__block NSString *fmt = @"";
+	self.player.onFormat = ^(int w, int h, BOOL hdr) {
+		dispatch_async(dispatch_get_main_queue(), ^{
+			fmt = [NSString stringWithFormat:@"%d×%d%@", w, h, hdr ? @" HDR" : @""];
+			if (atomic_load(&gRunning)) me.win.title = [NSString stringWithFormat:@"ConsoleShift: %@, %@", me.watching, fmt];
+		});
+	};
+	self.pad = [Gamepad new];
+	self.pad.on = [ud boolForKey:@"pad"];
+	self.pad.feedback = [ud boolForKey:@"padfx"];
+	self.pad.log = ^(NSString *t) { LogLine(@"%@", t); };
+	self.pad.send = ^(ChiakiControllerState *st) { chiaki_session_set_controller_state(&gSession, st); };
+	self.pad.onChange = ^(BOOL came) { [me padCame:came]; };
+	[NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification
+	                                                            object:nil
+	                                                             queue:NSOperationQueue.mainQueue
+	                                                        usingBlock:^(NSNotification *n) {
+		                                                        if (!me.win.onActiveSpace) [me freeMouse];
+	                                                        }]; // switched to another desktop: the cursor must come back
+	self.keys = [Keys new];
+	self.keys.send = ^(ChiakiControllerState st) { [me.pad setKeys:st]; };
+	self.keys.onLayout = ^{ [me toast:me.keys.title]; };
+	self.keys.onProfiles = ^{
+		[me syncProfiles];
+		if (me.home.hidden) [me toast:me.keys.title];
+	};
+	[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged | NSEventMaskMouseMoved |
+	                                              NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged |
+	                                              NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskRightMouseDragged |
+	                                              NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp | NSEventMaskOtherMouseDragged |
+	                                              NSEventMaskScrollWheel
+	                                      handler:^NSEvent *(NSEvent *e) { return [me keysEvent:e]; }];
+	self.player.onNet = ^(NetWin w) { dispatch_async(dispatch_get_main_queue(), ^{ [me net:w]; }); };
+	self.player.onSpeed = ^(double mbit, double fps) {
+		dispatch_async(dispatch_get_main_queue(), ^{
+			if (!atomic_load(&gRunning)) return;
+			me.win.title = [NSString stringWithFormat:@"ConsoleShift: %@, %@, %.0f fps, %.0f Mbit/s", me.watching, fmt, fps, mbit];
+		});
+	};
+	_usual = self.player.delay;
+	self.player.needKeyframe = ^{
+		if (atomic_load(&gLive)) chiaki_session_request_idr(&gSession);
+	};
+	[self syncMoment];
+	self.player.sharp = [ud boolForKey:@"sharp"];
+	self.player.onClip = ^(NSString *path, double sec, NSError *e) {
+		dispatch_async(dispatch_get_main_queue(), ^{ [me clip:path sec:sec error:e]; });
+	};
+	self.player.onSaved = ^(NSString *path, NSError *e) { dispatch_async(dispatch_get_main_queue(), ^{ [me saved:path error:e]; }); };
+	self.ctl = dispatch_queue_create("ctl", DISPATCH_QUEUE_SERIAL);
+	gQuit = dispatch_semaphore_create(0);
+	[self buildMenu];
+	[self buildWindow];
+	[self buildMic];
+	[self syncProfiles];
+
+#ifdef CONSOLESHIFT_TESTS
+	if ([self selfTestBeforeHome]) return;
+#endif
+	self.accounts = loadAccounts();
+	[self showHome:nil];
+	[self.win makeKeyAndOrderFront:nil];
+#ifdef CONSOLESHIFT_TESTS
+	if ([self selfTestWithHome]) return;
+#endif
+	[self startIcon];
+	[NSApp activateIgnoringOtherApps:YES];
+	if (_toOpen) [self application:NSApp openURLs:_toOpen];
+}
+
+- (BOOL)windowShouldClose:(NSWindow *)w {
+	if (w != self.win) return YES;
+	if (!self.icon) {
+		[NSApp terminate:nil];
+		return NO;
+	}
+	if (!atomic_load(&gRest) && !atomic_load(&gRestSent)) [self disconnect:nil]; // going to rest mode continues without the window
+	_read = self.homeMsg.stringValue;
+	[self tellIcon];
+	return YES;
+}
+
+- (void)windowWillClose:(NSNotification *)n {
+	if (n.object == self.pairWin) {
+		[self endLookup:nil];
+		self.pairWin = nil;
+		if (_registActive) chiaki_regist_stop(&_regist);
+	}
+}
+
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a {
+	if (!atomic_load(&gRunning)) return NSTerminateNow;
+	atomic_store(&gStopping, true);
+	atomic_store(&gWant, false);
+	[self say:@"Disconnecting…"];
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (self.recording ? 18 : 4) * NSEC_PER_SEC), dispatch_get_global_queue(0, 0),
+	               ^{ _exit(0); }); // the recording gets time to finish
+	return NSTerminateLater;
+}
+
+@end

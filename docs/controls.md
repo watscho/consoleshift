@@ -1,0 +1,168 @@
+# Controls
+
+## Shortcuts
+
+| Keys | What they do |
+|---|---|
+| ⌘F | Full screen |
+| ⌘P | Mini window on top of other apps, and back |
+| ⌘E | Sharper picture |
+| ⌘I | Connection numbers in the corner of the picture |
+| ⌘S | Take a screenshot |
+| ⌘R | Start or stop recording |
+| ⇧⌘R | Save the last moment: 30 seconds, or as many as you choose |
+| ⇧⌘S | Share the last screenshot, recording or clip |
+| ⌘↑ ⌘↓ | Volume |
+| ⇧⌘M | Mute |
+| ⌘T | Microphone on or off |
+| ⌘K | Play with the keyboard and mouse, and stop |
+| ⌘, | Keyboard and mouse settings |
+| ⌘1 to ⌘9 | Keys for another game |
+| ⌘= ⌘- | Mouse faster or slower |
+| ⇧⌘H | The PS button |
+| ⌘N | Add an account |
+| ⌘L | Back to the account list |
+| ⌘Q | Quit. Closing the window leaves the menu bar icon |
+
+Connect with the account that the game is running under. The PS5 passes your keys and buttons on in the name of the account chosen in ConsoleShift, and a
+game started by another account does not react to them.
+
+## Controller
+
+1. On the DualSense hold **Create** and **PS** until the light blinks fast. On the Mac open **System Settings → Bluetooth** and connect it.
+2. Press **Connect** in ConsoleShift. Connect the controller first: then the PS5 also sends vibration and adaptive triggers.
+3. If your delay is longer than 0.1 seconds, ConsoleShift asks **Play without the delay?** Choose **No Delay** there. Your usual delay comes back when
+   the controller is off.
+
+The controller plays while the ConsoleShift window is in front or the mini window is open. To give it back to the console, connect it to the PS5
+with a cable and press PS. Other controllers that macOS supports work too, without the DualSense effects.
+
+If macOS keeps the PS button for itself, press ⇧⌘H.
+
+## Keyboard and mouse
+
+Press **⌘K** while watching. The cursor hides and the mouse becomes the right stick. If you switch to another app, the cursor comes back. Click
+the picture to give the mouse to the game again. Press ⌘K once more to stop.
+
+Choose your game next to **Keyboard** on the first screen, or in **Keyboard → Game** (⌘1 to ⌘9) while you play. The controller and the settings
+of the game stay as they are: ConsoleShift puts the keys of the PC version on the default PS5 buttons of the same actions.
+
+**GTA VI** is chosen at the start. Its keys are those of GTA V on a computer. **T** switches between the two layouts:
+
+| | On Foot | Driving |
+|---|---|---|
+| W A S D | Move | Gas, brake, steer |
+| Mouse | Look | Look |
+| Left button | Shoot (R2) | Shoot (R1) |
+| Right button | Aim (L2), also left Option | Shoot (R1) |
+| Left Shift | Run (L3) | Lean forward on a motorcycle |
+| Left Control | Crouch (○) | Lean back on a motorcycle |
+| Space | Jump (✕) | Handbrake (✕) |
+| F | Interact (△), also E | Get out (△) |
+| Q | Cover (R1) | Indicate left, hold for the vehicle menu (D-pad left) |
+| E | Interact (△) | Horn (L3) |
+| R | Hit (□) | Hit (□) |
+| H | | Headlights (○), also X. Hold to duck |
+| Tab | Holster, hold for weapons (L1) | The same |
+| C | Look behind (R3) | The same |
+| Z | Walk slowly | |
+| Arrows | D-pad, up is the phone | The same |
+| Middle button | Phone (D-pad up) | The same |
+| V, M | Map (touchpad) | The same |
+| Esc, P | Options | The same |
+| B | Create | The same |
+| Return, Backspace | ✕ and ○ in menus | ✕ in menus |
+| **T** | **Switch to Driving** | **Switch to On Foot** |
+
+### Ready-made profiles
+
+| Game | Worth knowing |
+|---|---|
+| GTA VI | See above. For the default controls of the game, not for its Classic scheme |
+| GTA V | Two layouts. Space is the handbrake, E the horn, H the lights, X ducks, Tab changes the weapon in a car |
+| Red Dead Redemption 2 | Q also slows the horse down. Dead Eye is the middle button while aiming |
+| Cyberpunk 2077 | Two layouts. Left Option is the weapon wheel, Tab the scanner, middle button or E the grenade |
+| The Witcher 3 | V is the strong attack, on a computer it is Shift + click |
+| Elden Ring | Shift is the strong attack and Control the skill, on a computer they are Shift + click |
+| Marvel's Spider-Man 2 | Shift swings and runs, T parries, E shoots webs, 1 heals |
+| Hogwarts Legacy | Hold the left button and press 1 to 4 for spells. The ancient magic finisher is Tab and Z together |
+| Minecraft | 1 and 2 go along the hotbar. The mouse wheel does nothing |
+| EA SPORTS FC | Arrows run, W A S D are the four buttons, E sprints, I J K L are the right stick |
+| Classic | Arrows are the D-pad, W △, A □, S ✕, D ○, Q L1, E R1, Z L2, C R2. I J K L are the left stick |
+| No Mouse | W A S D move, arrows look, J K L I are □ ✕ ○ △ |
+
+To see all keys of a profile, open its drawing: **⌘,**.
+
+The keys come from published lists for the PC and PS5 versions and have not been tried in every game. If one is wrong, change it, and tell us.
+
+Some online games treat a keyboard that acts as a controller as cheating. Check the rules of the game before you use this in competitive matches.
+
+### Change the keys
+
+Open **Keyboard → Keyboard and Mouse Settings…** (⌘,), or press **Set Keys…** on the first screen. You do not have to be connected to the PS5.
+
+1. Choose the game at the top, and the layout if it has two.
+2. Click a button on the drawn controller. It turns orange.
+3. Press a key or the right mouse button. To choose the left mouse button, click the same place again.
+4. Under the drawing you can add a second key or leave the button empty.
+
+Press any key to see what it does: its button lights up. **Reset This Layout** brings back the ready-made keys.
+
+To set the whole layout at once, press **Set All Keys**. The buttons turn orange one after another, and you only press the keys:
+
+- To choose the left mouse button, click the orange button. Any other button you click is asked next.
+- **Keep W** (or **Skip**, if there is no key) leaves the button as it is. **Leave Empty** takes its keys away.
+- If the key already belongs to a button you have passed, ConsoleShift asks you to press it again before it moves the key.
+- **Back** returns to the previous button. **Stop** ends early and keeps what you have set so far.
+- **Undo** at the end brings back all keys as they were before.
+
+Second keys stay as they are. The right stick is asked for only where it has keys already, because the mouse does its work.
+
+The **…** button next to the game makes a profile of your own from the one you see, renames it or deletes it. Every profile keeps its own keys and
+mouse settings.
+
+### Share your keys
+
+1. In the keyboard window choose the profile, press **…** and then **Save to File…**.
+2. Send the file to a friend, for example in a messenger. It holds only the keys, the mouse settings and the name of the profile, nothing about your
+   accounts or your PS5.
+3. Your friend opens the file with a double click, or with **…** → **Open from File…**, and presses **Add**.
+
+The keys become a new profile, so nothing your friend has is replaced. Both of you need a version of ConsoleShift that has these commands.
+
+### If aiming feels wrong
+
+- Change the mouse speed while playing: ⌘= and ⌘-.
+- If the game ignores small mouse movements, raise **Smallest move** in the same window.
+- In the game raise the camera sensitivity and lower the stick dead zone, if it has these settings.
+
+For the PS5 this is an ordinary controller, so the camera turns no faster than with a stick and aiming is not as exact as on a computer.
+
+## Typing on the PS5
+
+When the PS5 asks for text, for example in its search, a field appears over the picture. Type or paste the text there, in any language: it shows up
+on the PS5 at once. While the field is open, the PS5 hides its own keyboard.
+
+- **Done** or Return finishes.
+- **Use Controller** or Esc gives you the PS5's keyboard with the text typed so far. This is also the way to cancel: press ○ after that.
+
+If you play with the keyboard and mouse, they work in the field first and return to the game when you finish.
+
+The field shows passwords as you type them. The text goes only to your PS5 and never gets into the log.
+
+To switch this off, use **Keyboard → Type Text on the PS5**.
+
+## Voice chat
+
+With **⌘T** or the microphone button over the picture you talk in the PS5's voice chat, in a party or in a game, through the Mac's microphone.
+The first time macOS asks whether ConsoleShift may use it. Join the chat on the PS5 as usual.
+
+- A blue microphone means that you can be heard, a crossed-out one that the microphone is off. While it is on, macOS also shows its orange dot.
+- It is always off when you start watching, and goes off when you go back to the account list. After a short break in the connection the talk goes
+  on, after 20 seconds without the PS5 the microphone goes off.
+- ConsoleShift uses the microphone chosen in **System Settings → Sound → Input**. You can change it while you talk.
+- macOS takes the noise and the sound of the game from the speakers out of your voice. If your friends still hear the game, use headphones.
+- To see how loud you are, open **Settings → Sound → Microphone → Adjust Microphone Level** on the PS5 with the microphone on, and talk.
+- With AirPods the game can sound worse while the microphone is on, because Bluetooth then carries both directions. Choosing the Mac's own
+  microphone in System Settings helps.
+- Screenshots, recordings and saved moments never contain your voice.

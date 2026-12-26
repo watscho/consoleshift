@@ -1,0 +1,510 @@
+#import "Gamepad.h"
+#import <CoreHaptics/CoreHaptics.h>
+#import <QuartzCore/QuartzCore.h>
+#include <chiaki/orientation.h>
+
+#define PAD_W 1920 // touchpad in PS5 points
+#define PAD_H 1080
+
+static uint32_t le32(const uint8_t *b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
+
+TriggerFx triggerFx(uint8_t type, const uint8_t *b, float k) {
+	TriggerFx f = {0};
+	int zones = b[0] | b[1] << 8, first = -1, last = -1;
+	for (int i = 0; i < 10; i++)
+		if (zones >> i & 1) {
+			if (first < 0) first = i;
+			last = i;
+		}
+	switch (type) {
+		case 0x21:
+		case 0x26: { // resistance or vibration, each of the ten zones has its own strength
+			uint32_t v = le32(b + 2);
+			f.mode = type == 0x21 ? 1 : 3;
+			f.freq = type == 0x26 ? b[8] / 255.f : 0;
+			for (int i = 0; i < 10; i++) f.zone[i] = zones >> i & 1 ? ((v >> 3 * i & 7) + 1) / 8.f * k : 0;
+			break;
+		}
+		case 0x25:
+		case 0x22: // weapon trigger and bow: a stop between two points
+			if (first < 0) break;
+			f.mode = 2;
+			f.start = first / 9.f;
+			f.end = MAX(last, first + 1) / 9.f;
+			f.force = ((b[2] & 7) + 1) / 8.f * k;
+			break;
+		case 0x23:
+		case 0x27: // "galloping" and "machine": an even vibration is the closest
+			if (first < 0) break;
+			f.mode = 3;
+			f.freq = b[3] / 255.f;
+			for (int i = first; i <= last; i++) f.zone[i] = (type == 0x23 ? 0.5f : ((b[2] & 7) + 1) / 8.f) * k;
+			break;
+		case 0x01:
+			f.mode = 1;
+			for (int i = b[0] * 10 / 256; i < 10; i++) f.zone[i] = b[1] / 255.f * k;
+			break;
+		case 0x02:
+			f.mode = 2;
+			f.start = b[0] / 255.f;
+			f.end = MAX(b[1] / 255.f, f.start + 0.1f);
+			f.force = b[2] / 255.f * k;
+			break;
+		case 0x06:
+			f.mode = 3;
+			f.freq = b[0] / 255.f;
+			for (int i = b[2] * 10 / 256; i < 10; i++) f.zone[i] = b[1] / 255.f * k;
+			break;
+	}
+	if (f.mode == 2) f.end = MIN(f.end, 1);
+	return f;
+}
+
+float hapticLevel(const int16_t *pcm, size_t frames, int side) {
+	double sum = 0;
+	for (size_t i = 0; i < frames; i++) sum += abs(pcm[i * 2 + side]);
+	double v = frames ? sum / frames / 32767 : 0;
+	return v < 0.0015 ? 0 : MIN(v * 1.5, 1); // below this it is only noise
+}
+
+@implementation Gamepad {
+	dispatch_queue_t _q, _fq; // input; vibration and triggers are separate so that their slow calls do not hold up the buttons
+	ChiakiControllerState _st, _sent, _keys;
+	int _sentN, _keysN; // states sent since the last line in the log, and how many of them had a key pressed or the mouse moving
+	double _sentT;
+	BOOL _live, _any, _hear;
+	uint32_t _extra; // _hear: same as front, but for the input queue
+	ChiakiOrientationTracker _tr;
+	ChiakiAccelNewZero _zero, _real;
+	int _motionLogs;
+	double _motionT;
+	int8_t _touch[2];
+	CHHapticEngine *_eng[2];
+	id<CHHapticPatternPlayer> _play[2];
+	BOOL _run[2], _noHaptics;
+	float _scale, _trigScale, _acc[2];
+	int _accN;
+	double _hapT;
+	TriggerFx _fx[2];
+}
+@synthesize current = _current;
+
+- (instancetype)init {
+	self = [super init];
+	_q = dispatch_queue_create("pad", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
+	_fq = dispatch_queue_create("pad.fx", DISPATCH_QUEUE_SERIAL);
+	_on = _feedback = YES;
+	_scale = _trigScale = 1;
+	chiaki_controller_state_set_idle(&_keys);
+	[self clear];
+	return self;
+}
+- (void)clear {
+	chiaki_controller_state_set_idle(&_st);
+	_touch[0] = _touch[1] = -1;
+	chiaki_orientation_tracker_init(&_tr);
+	chiaki_accel_new_zero_set_inactive(&_zero, false);
+	chiaki_accel_new_zero_set_inactive(&_real, true);
+}
+
+- (void)start {
+	NSNotificationCenter *n = NSNotificationCenter.defaultCenter;
+	__weak Gamepad *me = self;
+	[n addObserverForName:GCControllerDidConnectNotification
+	               object:nil
+	                queue:NSOperationQueue.mainQueue
+	           usingBlock:^(NSNotification *x) { [me attach:x.object]; }];
+	[n addObserverForName:GCControllerDidBecomeCurrentNotification
+	               object:nil
+	                queue:NSOperationQueue.mainQueue
+	           usingBlock:^(NSNotification *x) { [me attach:x.object]; }];
+	[n addObserverForName:GCControllerDidDisconnectNotification
+	               object:nil
+	                queue:NSOperationQueue.mainQueue
+	           usingBlock:^(NSNotification *x) { [me detach:x.object]; }];
+	for (GCController *c in GCController.controllers)
+		if (c.extendedGamepad) {
+			[self attach:c];
+			break;
+		}
+}
+
+- (NSString *)name {
+	GCController *c = self.current;
+	if (!c) return nil;
+	NSString *t = self.isDualSense ? @"DualSense" : c.vendorName.length ? c.vendorName : @"Controller";
+	float b = c.battery ? c.battery.batteryLevel : 0;
+	return b > 0 ? [NSString stringWithFormat:@"%@, %.0f%%", t, b * 100] : t;
+}
+- (BOOL)isDualSense {
+	return [self.current.extendedGamepad isKindOfClass:GCDualSenseGamepad.class];
+}
+
+- (void)attach:(GCController *)c {
+	if (!c.extendedGamepad || c == self.current) return;
+	if (self.current) [self letGo:self.current];
+	c.handlerQueue = _q;
+	__weak Gamepad *me = self;
+	for (GCControllerButtonInput *b in c.physicalInputProfile.allButtons)
+		if (b.boundToSystemGesture)
+			b.preferredSystemGestureState = GCSystemGestureStateDisabled; // the PS and Create buttons belong to the console, not to macOS
+	c.extendedGamepad.valueChangedHandler = ^(GCExtendedGamepad *g, GCControllerElement *e) { [me read]; };
+	c.physicalInputProfile.valueDidChangeHandler = ^(GCPhysicalInputProfile *p, GCControllerElement *e) { [me read]; };
+	if (c.motion) {
+		if (c.motion.sensorsRequireManualActivation) c.motion.sensorsActive = YES;
+		c.motion.valueChangedHandler = ^(GCMotion *m) { [me motion:m]; };
+	}
+	dispatch_sync(_q, ^{
+		self->_current = c;
+		[self clear];
+		self->_motionLogs = 0;
+	});
+	dispatch_async(_fq, ^{ self->_noHaptics = NO; });
+	if (self.log)
+		self.log([NSString stringWithFormat:@"controller: %@ (%@), touchpad %d, motion %d, vibration %d", self.name, c.productCategory,
+		                                    [c.extendedGamepad respondsToSelector:@selector(touchpadPrimary)], c.motion != nil,
+		                                    c.haptics != nil]);
+	if (self.onChange) self.onChange(YES);
+}
+- (void)letGo:(GCController *)c {
+	c.extendedGamepad.valueChangedHandler = nil;
+	c.physicalInputProfile.valueDidChangeHandler = nil;
+	c.motion.valueChangedHandler = nil;
+	if (c.motion.sensorsRequireManualActivation) c.motion.sensorsActive = NO;
+	[self quiet:YES];
+}
+- (void)detach:(GCController *)c {
+	if (c != self.current) return;
+	[self letGo:c];
+	dispatch_sync(_q, ^{
+		self->_current = nil;
+		[self clear];
+		[self push];
+	}); // release every button so that the character does not run on alone
+	if (self.log) self.log(@"controller disconnected");
+	GCController *next = nil;
+	for (GCController *x in GCController.controllers)
+		if (x != c && x.extendedGamepad) next = x;
+	if (next)
+		[self attach:next];
+	else if (self.onChange)
+		self.onChange(NO);
+}
+
+#pragma mark Input
+
+- (void)read { // on _q
+	GCExtendedGamepad *g = _current.extendedGamepad;
+	if (!g) return;
+	uint32_t b = 0;
+#define B(el, bit)                                                                                                                         \
+	if (el.pressed) b |= CHIAKI_CONTROLLER_BUTTON_##bit
+	B(g.buttonA, CROSS);
+	B(g.buttonB, MOON);
+	B(g.buttonX, BOX);
+	B(g.buttonY, PYRAMID);
+	B(g.dpad.left, DPAD_LEFT);
+	B(g.dpad.right, DPAD_RIGHT);
+	B(g.dpad.up, DPAD_UP);
+	B(g.dpad.down, DPAD_DOWN);
+	B(g.leftShoulder, L1);
+	B(g.rightShoulder, R1);
+	B(g.leftThumbstickButton, L3);
+	B(g.rightThumbstickButton, R3);
+	B(g.buttonMenu, OPTIONS);
+	B(g.buttonOptions, SHARE);
+	B(g.buttonHome, PS);
+	if ([g respondsToSelector:@selector(touchpadPrimary)]) { // DualSense and DualShock 4
+		GCDualSenseGamepad *d = (GCDualSenseGamepad *)g;
+		B(d.touchpadButton, TOUCHPAD);
+		GCControllerDirectionPad *t[2] = {d.touchpadPrimary, d.touchpadSecondary};
+		for (int i = 0; i < 2; i++) [self touch:i x:t[i].xAxis.value y:t[i].yAxis.value];
+	}
+#undef B
+	_st.buttons = b;
+	_st.l2_state = lroundf(g.leftTrigger.value * 255);
+	_st.r2_state = lroundf(g.rightTrigger.value * 255);
+	// on the PS5 the vertical stick axis grows downwards
+	_st.left_x = lroundf(g.leftThumbstick.xAxis.value * 32767);
+	_st.left_y = lroundf(-g.leftThumbstick.yAxis.value * 32767);
+	_st.right_x = lroundf(g.rightThumbstick.xAxis.value * 32767);
+	_st.right_y = lroundf(-g.rightThumbstick.yAxis.value * 32767);
+	[self push];
+}
+- (void)touch:(int)i x:(float)x y:(float)y { // finger lifted: both axes are exactly 0
+	if (x == 0 && y == 0) {
+		if (_touch[i] >= 0) chiaki_controller_state_stop_touch(&_st, _touch[i]);
+		_touch[i] = -1;
+		return;
+	}
+	uint16_t px = lroundf((x + 1) / 2 * (PAD_W - 1)), py = lroundf((1 - y) / 2 * (PAD_H - 1));
+	if (_touch[i] < 0)
+		_touch[i] = chiaki_controller_state_start_touch(&_st, px, py);
+	else
+		chiaki_controller_state_set_touch_pos(&_st, _touch[i], px, py);
+}
+- (void)motion:(GCMotion *)m {
+	GCRotationRate r = m.rotationRate;
+	GCAcceleration a = m.acceleration;
+	double now = CACurrentMediaTime(); // axes as in SDL, which chiaki-ng itself uses
+	float gx = r.x, gy = r.z, gz = -r.y, ax = -a.x, ay = -a.y, az = -a.z;
+	chiaki_accel_new_zero_set_active(&_real, ax, ay, az, true);
+	chiaki_orientation_tracker_update(&_tr, gx, gy, gz, ax, ay, az, &_zero, false, (uint32_t)(uint64_t)(now * 1e6));
+	chiaki_orientation_tracker_apply_to_controller_state(&_tr, &_st);
+	if (_motionLogs < 5 && now - _motionT > 2) {
+		_motionT = now;
+		_motionLogs++;
+		if (self.log)
+			self.log(
+			    [NSString stringWithFormat:@"motion: acceleration %.2f %.2f %.2f, rotation %.2f %.2f %.2f", a.x, a.y, a.z, r.x, r.y, r.z]);
+	}
+	[self push];
+}
+- (void)push { // on _q
+	ChiakiControllerState s;
+	if (self.on && _hear && _current)
+		s = _st;
+	else
+		chiaki_controller_state_set_idle(&s);
+	ChiakiControllerState pad = s;
+	chiaki_controller_state_or(&s, &pad, &_keys);
+	s.touch_id_next = pad.touch_id_next;
+	s.buttons |= _extra;
+	if (!_live || (_any && chiaki_controller_state_equals(&s, &_sent))) return;
+	_sent = s;
+	_any = YES;
+	if (self.send) self.send(&s);
+	ChiakiControllerState idle;
+	chiaki_controller_state_set_idle(&idle);
+	_sentN++;
+	if (!chiaki_controller_state_equals(&_keys, &idle)) _keysN++;
+	double now = CACurrentMediaTime(); // tells "nothing was sent" from "the PS5 did not listen"; which keys is nobody's business
+	if (now - _sentT < 5 || !self.log) return;
+	self.log([NSString
+	    stringWithFormat:@"input sent: %d, with the keyboard or mouse: %d, controller: %@", _sentN, _keysN, _current ? @"yes" : @"no"]);
+	_sentT = now;
+	_sentN = _keysN = 0;
+}
+- (void)setFront:(BOOL)f {
+	if (f == _front) return;
+	_front = f;
+	dispatch_async(_q, ^{
+		self->_hear = f;
+		if (f && self->_current)
+			[self read];
+		else
+			[self push];
+	});
+	if (f)
+		dispatch_async(_fq, ^{ [self triggers]; });
+	else
+		[self quiet:NO];
+}
+- (void)refresh {
+	dispatch_async(_q, ^{ [self push]; });
+	if (!self.feedback || !self.on)
+		[self quiet:NO];
+	else
+		dispatch_async(_fq, ^{ [self triggers]; });
+}
+- (void)beginSession {
+	dispatch_sync(_q, ^{
+		self->_live = YES;
+		self->_any = NO;
+		[self push];
+	});
+}
+- (void)endSession {
+	dispatch_sync(_q, ^{ self->_live = NO; });
+	[self quiet:NO];
+	dispatch_async(_fq, ^{
+		memset(self->_fx, 0, sizeof self->_fx);
+		self->_scale = self->_trigScale = 1;
+	});
+}
+- (void)setKeys:(ChiakiControllerState)k {
+	dispatch_async(_q, ^{
+		self->_keys = k;
+		[self push];
+	});
+}
+- (void)tap:(uint32_t)b {
+	dispatch_async(_q, ^{
+		self->_extra |= b;
+		[self push];
+	});
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), _q, ^{
+		self->_extra &= ~b;
+		[self push];
+	});
+}
+
+#pragma mark Vibration, triggers, light bar
+
+- (void)event:(ChiakiEvent *)e {
+	ChiakiEvent x = *e;
+	switch (e->type) {
+		case CHIAKI_EVENT_RUMBLE: {
+			dispatch_async(_fq, ^{
+				[self level:x.rumble.left / 255.f side:0];
+				[self level:x.rumble.right / 255.f side:1];
+			});
+			break;
+		}
+		case CHIAKI_EVENT_TRIGGER_EFFECTS: {
+			dispatch_async(_fq, ^{
+				self->_fx[0] = triggerFx(x.trigger_effects.type_left, x.trigger_effects.left, self->_trigScale);
+				self->_fx[1] = triggerFx(x.trigger_effects.type_right, x.trigger_effects.right, self->_trigScale);
+				[self triggers];
+			});
+			break;
+		}
+		case CHIAKI_EVENT_HAPTIC_INTENSITY:
+		case CHIAKI_EVENT_TRIGGER_INTENSITY: {
+			float k = x.intensity == Off ? 0 : x.intensity == Weak ? 0.33f : x.intensity == Medium ? 0.66f : 1;
+			dispatch_async(_fq, ^{
+				if (x.type == CHIAKI_EVENT_HAPTIC_INTENSITY)
+					self->_scale = k;
+				else
+					self->_trigScale = k;
+			});
+			break;
+		}
+		case CHIAKI_EVENT_LED_COLOR: {
+			dispatch_async(_fq, ^{
+				self.current.light.color = [[GCColor alloc] initWithRed:x.led_state[0] / 255.f
+				                                                  green:x.led_state[1] / 255.f
+				                                                   blue:x.led_state[2] / 255.f];
+			});
+			break;
+		}
+		case CHIAKI_EVENT_MOTION_RESET: {
+			dispatch_async(_q, ^{
+				chiaki_accel_new_zero_set_active(&self->_zero, self->_real.accel_x, self->_real.accel_y, self->_real.accel_z, false);
+				chiaki_orientation_tracker_init(&self->_tr);
+				chiaki_orientation_tracker_update(&self->_tr, self->_st.gyro_x, self->_st.gyro_y, self->_st.gyro_z, self->_real.accel_x,
+				                                  self->_real.accel_y, self->_real.accel_z, &self->_zero, false,
+				                                  (uint32_t)(uint64_t)(CACurrentMediaTime() * 1e6));
+				chiaki_orientation_tracker_apply_to_controller_state(&self->_tr, &self->_st);
+				[self push];
+			});
+			break;
+		}
+		default: break;
+	}
+}
+// PS5 games send vibration as sound: 3000 Hz, two channels, left and right motor. We take the loudness of every 30 ms.
+- (void)haptics:(const uint8_t *)buf size:(size_t)n {
+	size_t fr = n / 4;
+	if (!fr) return;
+	float l = hapticLevel((const int16_t *)buf, fr, 0), r = hapticLevel((const int16_t *)buf, fr, 1);
+	dispatch_async(_fq, ^{
+		self->_acc[0] += l;
+		self->_acc[1] += r;
+		if (++self->_accN < 3) return;
+		for (int i = 0; i < 2; i++) {
+			[self level:self->_acc[i] / self->_accN side:i];
+			self->_acc[i] = 0;
+		}
+		self->_accN = 0;
+		double t = self->_hapT = CACurrentMediaTime();
+		if (self->_run[0] || self->_run[1])
+			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), self->_fq, ^{
+				if (self->_hapT == t) {
+					[self level:0 side:0];
+					[self level:0 side:1];
+				}
+			}); // the track stopped
+	});
+}
+- (void)level:(float)v side:(int)i { // on _fq
+	GCController *c = self.current;
+	v = self.feedback && self.on && _front ? MIN(v * _scale, 1) : 0;
+	if (v <= 0) {
+		if (_run[i]) {
+			[_play[i] stopAtTime:0 error:nil];
+			_run[i] = NO;
+		}
+		return;
+	}
+	if (_noHaptics || !c.haptics) return;
+	NSError *e = nil;
+	if (!_play[i]) {
+		NSString *where = i ? GCHapticsLocalityRightHandle : GCHapticsLocalityLeftHandle;
+		if (![c.haptics.supportedLocalities containsObject:where]) where = GCHapticsLocalityDefault;
+		CHHapticEngine *g = [c.haptics createEngineWithLocality:where];
+		g.playsHapticsOnly = YES;
+		__weak Gamepad *me = self;
+		g.stoppedHandler = ^(CHHapticEngineStoppedReason r) { [me lost:i]; };
+		g.resetHandler = ^{ [me lost:i]; };
+		CHHapticEvent *ev = [[CHHapticEvent alloc]
+		    initWithEventType:CHHapticEventTypeHapticContinuous
+		           parameters:@[ [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity value:1] ]
+		         relativeTime:0
+		             duration:GCHapticDurationInfinite];
+		CHHapticPattern *p = [[CHHapticPattern alloc] initWithEvents:@[ ev ] parameters:@[] error:&e];
+		if (!g || !p || ![g startAndReturnError:&e] || !(_play[i] = [g createPlayerWithPattern:p error:&e])) {
+			_noHaptics = YES;
+			if (self.log) self.log([NSString stringWithFormat:@"vibration did not start: %@", e]);
+			return;
+		}
+		_eng[i] = g;
+	}
+	[_play[i] sendParameters:@[ [[CHHapticDynamicParameter alloc] initWithParameterID:CHHapticDynamicParameterIDHapticIntensityControl
+		                                                                        value:v
+		                                                                 relativeTime:0] ]
+	                  atTime:0
+	                   error:&e];
+	if (!_run[i]) _run[i] = [_play[i] startAtTime:0 error:&e];
+}
+- (void)lost:(int)i {
+	dispatch_async(_fq, ^{
+		self->_eng[i] = nil;
+		self->_play[i] = nil;
+		self->_run[i] = NO;
+	});
+}
+- (void)triggers { // on _fq
+	GCExtendedGamepad *g = self.current.extendedGamepad;
+	if (![g isKindOfClass:GCDualSenseGamepad.class]) return;
+	GCDualSenseAdaptiveTrigger *t[2] = {((GCDualSenseGamepad *)g).leftTrigger, ((GCDualSenseGamepad *)g).rightTrigger};
+	BOOL ok = self.feedback && self.on && _front;
+	for (int i = 0; i < 2; i++) {
+		TriggerFx f = _fx[i];
+		GCDualSenseAdaptiveTriggerPositionalResistiveStrengths z;
+		GCDualSenseAdaptiveTriggerPositionalAmplitudes am;
+		for (int k = 0; k < 10; k++) z.values[k] = am.values[k] = f.zone[k];
+		if (!ok || !f.mode)
+			[t[i] setModeOff];
+		else if (f.mode == 1)
+			[t[i] setModeFeedbackWithResistiveStrengths:z];
+		else if (f.mode == 2)
+			[t[i] setModeWeaponWithStartPosition:f.start endPosition:f.end resistiveStrength:f.force];
+		else
+			[t[i] setModeVibrationWithAmplitudes:am frequency:f.freq];
+	}
+}
+- (void)quiet:(BOOL)forget { // release everything; forget: the controller is leaving, its motors are no longer ours
+	GCController *c = self.current;
+	dispatch_block_t b = ^{
+		for (int i = 0; i < 2; i++) {
+			if (self->_run[i]) [self->_play[i] stopAtTime:0 error:nil];
+			self->_run[i] = NO;
+			if (forget) {
+				[self->_eng[i] stopWithCompletionHandler:nil];
+				self->_eng[i] = nil;
+				self->_play[i] = nil;
+			}
+		}
+		GCExtendedGamepad *g = c.extendedGamepad;
+		if ([g isKindOfClass:GCDualSenseGamepad.class]) {
+			[((GCDualSenseGamepad *)g).leftTrigger setModeOff];
+			[((GCDualSenseGamepad *)g).rightTrigger setModeOff];
+		}
+	};
+	if (forget)
+		dispatch_sync(_fq, b);
+	else
+		dispatch_async(_fq, b);
+}
+@end

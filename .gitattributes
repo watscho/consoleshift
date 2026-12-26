@@ -1,0 +1,4 @@
+third_party/** linguist-vendored
+third_party/generated/** linguist-generated
+*.h265 binary
+*.icns binary

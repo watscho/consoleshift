@@ -1,0 +1,7 @@
+build/
+dist/
+.DS_Store
+*.zip
+*.log
+# accounts and keys must never get here
+accounts.plist*

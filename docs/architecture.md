@@ -1,0 +1,100 @@
+# Architecture
+
+One native macOS app in Objective-C, without an Xcode project. A C library, chiaki-ng, talks to the PS5. Everything around it is in `src/`.
+
+## Folders
+
+| Path | What is there |
+|---|---|
+| `src/main.m` | Entry point: the log, the library, `--find` |
+| `src/App/` | The window, menus and the course of a session. One `App` object split into categories, one file per topic |
+| `src/Console/` | Finding and waking the PS5, stored accounts, quality settings |
+| `src/Video/` | `Player` shows the stream with a delay, `Sharper` enlarges it, `Recorder` writes it to files |
+| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller) |
+| `src/Support/` | The log and stand-ins for the internet part of chiaki-ng |
+| `resources/` | Info.plist, the icon, licences of OpenSSL and Opus |
+| `scripts/` | Everything `make` calls, and the drawings |
+| `tests/` | Self-test runner and small synthetic clips |
+| `third_party/` | Code we did not write, see [THIRD_PARTY.md](../THIRD_PARTY.md) |
+
+## From the PS5 to the screen
+
+1. **Search.** `findPS5` asks the last known address, then the whole network, on UDP port 9302. The answer 200 means on, 620 means rest mode.
+2. **Waking.** If the PS5 sleeps, `wakePS5` sends a signal with the account's key and the app waits for the answer 200.
+3. **Session.** `-[App oneSession:]` starts a chiaki-ng session with the account's keys. The library authenticates, decrypts, puts packets back
+   together and restores lost ones.
+4. **Player.** Every complete frame, still compressed, goes to `-[Player pushVideo:size:index:]`. Sound arrives decoded as PCM. Each frame gets
+   a place on the stream clock from its number and not from its arrival time, so frames that come in bursts still play evenly.
+5. **Delay.** A frame is shown `delay` seconds after its place on the clock. Interruptions shorter than the delay are invisible.
+6. **Screen.** `AVSampleBufferDisplayLayer` decodes on the Mac's video chip, HDR included.
+7. **Sharper picture**, when it is on. `Sharper` decodes the frame itself, enlarges the brightness with a Lanczos filter, sharpens the edges with Metal
+   and hands the finished frame to the same layer. The layer cannot change from compressed to finished frames in the middle, so the switch
+   happens at a keyframe. A finished frame is large, so frames wait compressed and are drawn 0.15 seconds before their time. If it cannot work,
+   the player goes back to step 6.
+
+Measured for the sharper picture on an M5 Pro, 1080p to 3600 × 2026 at 60 fps: 3 to 5 ms for a frame, about 2.5 ms of them on the graphics
+processor, and 140 MB of memory. Compared with a 4K original, similarity (SSIM) of a drawn test scene grew from 0.957 to 0.974. MetalFX was
+tried too and gave 0.939: it adds halos to letters. In photographs without fine lines there is almost no difference.
+
+**Recording** writes the compressed frames straight into an MP4 file, so there is no second encoding and no loss. The last moment is a ring of
+compressed frames in memory, about 50 MB for 30 seconds at the usual 10 to 12 Mbit/s. A file can only start with a keyframe, so the player asks the console
+for one when it needs it.
+
+**Input** goes the other way. `Gamepad` collects the state of the real controller, adds what `Keys` has pressed and passes a single
+`ChiakiControllerState` to the session. Mouse speed becomes the tilt of the right stick.
+
+**Typing.** When a game or the system opens the on-screen keyboard, the PS5 tells the session, and `App+Typing.m` shows a text field. Every change
+goes out as the whole text. The PS5 answers with the text it has now, and answers to older changes are skipped. Return accepts the text, Esc
+leaves it to the PS5's own keyboard. The console has to be told at the start of a session that we
+want this. If two connections in a row end without a picture, the next one goes without it.
+
+**Voice.** `Mic` opens the audio unit macOS has for calls, which removes noise and echo, and gives out pieces of 10 ms. `App+Mic.m` passes them to the
+library, which packs each one into 40 bytes with Opus and sends it together with the two before it, so that a lost packet does no harm. The PS5 is
+told once in every session that there is a microphone, and then each time it goes on or off. When it is off, it is closed and not only muted.
+
+**Reconnecting.** `-[App view:]` runs sessions one after another until the user leaves. A lost connection is retried, a refusal by the PS5 is
+explained and ends the loop.
+
+**Status.** While somebody looks at the account list or at the menu of the menu bar icon, `poll` asks the PS5 every 4 seconds. For the icon alone it
+asks every 30 seconds, and up to 5 minutes apart when no PS5 answers. The search through all neighbouring addresses runs only while somebody
+looks, so a Mac that is carried to another network does not search there by itself.
+
+## Threads
+
+| Queue or thread | What runs there |
+|---|---|
+| Main | Windows, menus, `Keys`, the account list |
+| `ctl` | The session loop. It blocks for as long as you watch |
+| Library threads | Callbacks at the top of `App+Session.m`. They hand the data over and return at once |
+| `player` | Everything inside `Player` and `Recorder` |
+| Video Toolbox and Metal threads | Decoding and drawing inside `Sharper`. Finished frames go back to `player` |
+| `pad`, `pad.fx` | Controller state, vibration and triggers |
+| `status` | The PS5 status on the account screen |
+| `mic` | Opening the microphone, packing and sending the voice. The audio thread of macOS only copies samples into a ring |
+
+`gSession` exists only while `gLive` is true. State shared between threads is `atomic`.
+
+## Where data is stored
+
+| What | Where |
+|---|---|
+| Accounts and keys | `~/Library/Application Support/local.ps5-view/accounts.plist`, permissions 0600 |
+| Settings | `defaults read local.ps5-view` |
+| Captures | `~/Movies/ConsoleShift` |
+| Log | `$TMPDIR/consoleshift.log` and two older ones |
+
+`local.ps5-view` is the app's first name. Changing it would make every user lose accounts and settings.
+
+## What we learned about the PS5
+
+Measured on one PS5 on 2026-12-25 with this app. Another model or system version may behave differently.
+
+- **No 4K or 1440p.** The console ends the session with "AvCap failed to initialize video". 1080p works, with and without HDR.
+- **No more than 60 fps.** Asked for 80, 100 or 120, it sends 30.
+- **It chooses the bitrate itself.** Asked for up to 100 Mbit/s, it mostly sends 10 to 12.
+- **It stays busy for about 8 seconds** after a session. A new connection is refused during that time, so the app waits and does not say that someone
+  else is connected.
+- **It hides its own keyboard while the Mac has a text field.** Turning the request down (`chiaki_session_keyboard_reject`) does not cancel
+  anything: the console shows its keyboard with the text typed so far. Tried in the search of the home screen on 2026-12-26.
+- **It decides on DualSense effects at the start.** They come only if the session began as a DualSense session. That is why the controller should be
+  connected first.

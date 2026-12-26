@@ -1,0 +1,82 @@
+# Getting started
+
+Install the app first: see [Install](../README.md#install).
+
+## First launch
+
+macOS asks whether ConsoleShift may find devices on your local network. Press **Allow**, otherwise it cannot see the PS5. If you pressed Don't
+Allow, turn it on in **System Settings → Privacy & Security → Local Network**.
+
+## Add your account
+
+The app needs two things: the number of your PlayStation account and a one-time code from the PS5. It never needs your password.
+
+![The Add Account window](images/add-account.png)
+
+1. Press **Add Account…** and type any name for the list.
+2. Type your PSN nickname (Online ID) and press **Find by Nickname**. The account ID appears by itself, this can take up to a minute.
+3. On the PS5 sign in to the same account. Open **Settings → System → Remote Play**, turn on **Enable Remote Play** and choose
+   **Link Device**. The TV shows 8 digits.
+4. Type them into ConsoleShift and press **Add** while the digits are still on the TV.
+
+Add the other people who play on this PS5 in the same way. If the PS5 is not found, ConsoleShift asks for its address: it is on the PS5 in
+**Settings → Network → Connection Status → View Connection Status**.
+
+### Find the account ID yourself
+
+Use this if the lookup does not find you or you do not want to use psntools.com.
+
+1. In Chrome open <https://id.sonyentertainmentnetwork.com/id/management_ca/>, sign in and open your PSN profile.
+2. Press ⌥⌘I, choose the **Network** tab and reload the page.
+3. Type `users/` into the Filter field. The long number after `users/` in the request address is your ID. Paste it into ConsoleShift.
+
+> The same tab also shows `Authorization`, `token` and `npsso`. They open your account: never show them to anyone and never paste them anywhere.
+
+## Watch
+
+![The account list with quality, delay and sound settings](images/accounts.png)
+
+Press **Connect**. If the PS5 is in rest mode, ConsoleShift turns it on first. If another account is active on the
+console, the PS5 may refuse: choose that account in the list, or switch on the PS5. To play and not only watch,
+choose the account that the game is running under.
+
+- **Quality:** start with 1080p. Choose HDR if your Mac's screen supports it, or 720p for weak Wi-Fi.
+- **Delay:** 0.1 seconds suits both playing and watching. If the picture stutters, choose more: 1 second hides nearly all Wi-Fi glitches.
+  The scale next to the list sets any other delay from 0.05 to 3 seconds. It is also in the View menu as **Custom** and works while you watch.
+- **Sharper Picture** (⌘E, in the View menu): letters and edges look clearer when the window is larger than the PS5's 1080p. It is not 4K:
+  details that the PS5 did not send cannot appear. It takes some work from the Mac's graphics processor, so on battery you may prefer it off.
+- Move the mouse over the picture to see the sound and capture buttons.
+
+If the connection is lost, the app connects again by itself.
+
+## Turn the PS5 on from the Mac
+
+On the PS5 open **Settings → System → Power Saving → Features Available in Rest Mode** and turn on **Stay Connected to the Internet** and
+**Enable Turning On PS5 from Network**. This works from rest mode only, not when the console is switched off completely.
+
+## The menu bar icon
+
+The controller in the macOS menu bar shows the state of the PS5: filled when it is on, an outline in rest mode, pale when the PS5 is not found, in
+a circle while you watch. Click it to connect, turn the PS5 on, put it in rest mode or open the window.
+
+When you close the window, the connection ends and the icon stays. To quit, choose **Quit ConsoleShift** in the icon's menu or press ⌘Q. If you do not need
+the icon, turn off **ConsoleShift → Show in Menu Bar**. Then closing the window quits the app.
+
+If the menu bar is full, macOS 27 hides some icons behind **«**. Click it to see them. To keep the ConsoleShift icon in sight, hold ⌘ and drag it towards
+the clock.
+
+## Screenshots and recordings
+
+Everything is saved in **Movies → ConsoleShift**. One hour of 1080p takes about 5 to 8 GB. With Sharper Picture on, a screenshot is as large as the picture
+on screen. Recordings and clips always stay as the PS5 sent them.
+
+**The last moment.** ConsoleShift keeps the last 30 seconds in memory, and ⇧⌘R saves them. In **Capture → Keep in Memory** choose 15 or 30 seconds, one
+or two minutes, or nothing. Two minutes take about 200 MB of memory and no extra work. A clip can be up to 10 seconds longer than you chose.
+
+**Share.** After you save something, press **Share** in the corner, or ⇧⌘S later. A video goes out as a lighter copy: 720p that any phone and chat
+can play, about 20 MB for 30 seconds. The original stays in Movies as it is. If your chat is not in the list, choose **Edit Extensions…** and
+turn it on there, or choose **Copy** and paste the file into the chat.
+
+## Remove everything
+
+Delete the app and the folder `~/Library/Application Support/local.ps5-view`. On the PS5 remove the Mac in **Settings → System → Remote Play**.

@@ -1,0 +1,39 @@
+--- a/lib/include/chiaki/ctrl.h
++++ b/lib/include/chiaki/ctrl.h
+@@ -51,7 +51,8 @@
+ #ifdef __GNUC__
+ 	__attribute__((aligned(__alignof__(uint32_t))))
+ #endif
+-	uint8_t recv_buf[512];
++	// Changed for ConsoleShift on 2026-12-26: 8192 bytes instead of 512, or a long text from the console's keyboard ends the session.
++	uint8_t recv_buf[8192];
+ 	uint8_t rudp_recv_buf[520];
+ 
+ 	size_t recv_buf_size;
+--- a/lib/src/ctrl.c
++++ b/lib/src/ctrl.c
+@@ -1108,7 +1108,11 @@
+ 
+ 	CtrlKeyboardOpenMessage *msg = (CtrlKeyboardOpenMessage *)payload;
+ 	msg->text_length = ntohl(msg->text_length);
+-	assert(payload_size == sizeof(CtrlKeyboardOpenMessage) + msg->text_length);
++	// Changed for ConsoleShift on 2026-12-26: an unexpected length is reported instead of ending the app, here and in the text change below.
++	if(msg->text_length != payload_size - sizeof(CtrlKeyboardOpenMessage))
++		CHIAKI_LOGW(ctrl->session->log, "Ctrl received keyboard open with payload size %zu and text length %u", payload_size, (unsigned int)msg->text_length);
++	if(msg->text_length > payload_size - sizeof(CtrlKeyboardOpenMessage))
++		msg->text_length = 0;
+ 
+ 	uint8_t *buffer = msg->text_length > 0 ? malloc((size_t)msg->text_length + 1) : NULL;
+ 	if(buffer)
+@@ -1147,7 +1151,10 @@
+ 
+ 	CtrlKeyboardTextResponseMessage *msg = (CtrlKeyboardTextResponseMessage *)payload;
+ 	msg->text_length1 = ntohl(msg->text_length1);
+-	assert(payload_size == sizeof(CtrlKeyboardTextResponseMessage) + msg->text_length1);
++	if(msg->text_length1 != payload_size - sizeof(CtrlKeyboardTextResponseMessage))
++		CHIAKI_LOGW(ctrl->session->log, "Ctrl received keyboard text change with payload size %zu and text length %u", payload_size, (unsigned int)msg->text_length1);
++	if(msg->text_length1 > payload_size - sizeof(CtrlKeyboardTextResponseMessage))
++		return;
+ 
+ 	uint8_t *buffer = msg->text_length1 > 0 ? malloc((size_t)msg->text_length1 + 1) : NULL;
+ 	if(buffer)

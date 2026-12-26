@@ -1,0 +1,227 @@
+// The menu bar and the quality choice
+#import "AppInternal.h"
+
+@implementation App (Menu)
+
+- (void)buildMenu {
+	NSMenu *bar = [NSMenu new];
+	NSApp.mainMenu = bar;
+	NSMenu * (^add)(NSString *) = ^(NSString *t) {
+		NSMenuItem *i = [NSMenuItem new];
+		[bar addItem:i];
+		NSMenu *m = [[NSMenu alloc] initWithTitle:t];
+		i.submenu = m;
+		return m;
+	};
+	NSMenu *m = add(@"ConsoleShift");
+	[m addItemWithTitle:@"Back to Accounts" action:@selector(disconnect:) keyEquivalent:@"l"].target = self;
+	[m addItemWithTitle:@"Add Account…" action:@selector(addAccount:) keyEquivalent:@"n"].target = self;
+	[m addItem:NSMenuItem.separatorItem];
+	[m addItemWithTitle:@"Turn On PS5" action:@selector(turnOn:) keyEquivalent:@""].target = self;
+	[m addItemWithTitle:@"Put PS5 in Rest Mode…" action:@selector(rest:) keyEquivalent:@""].target = self;
+	[m addItem:NSMenuItem.separatorItem];
+	NSMenuItem *ic = [m addItemWithTitle:@"Show in Menu Bar" action:@selector(toggleIcon:) keyEquivalent:@""];
+	ic.target = self;
+	ic.subtitle = @"The icon stays when you close the window";
+	[m addItem:NSMenuItem.separatorItem];
+	[m addItemWithTitle:@"Quit" action:@selector(terminate:) keyEquivalent:@"q"];
+	NSMenu *e = add(@"Edit");
+	[e addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+	[e addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+	[e addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+	[e addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+	NSMenu *q = add(@"Quality");
+	for (NSString *k in @[ @"picture", @"fps" ]) {
+		if (q.numberOfItems) [q addItem:NSMenuItem.separatorItem];
+		for (NSNumber *n in qValues(k)) {
+			NSMenuItem *i = [q addItemWithTitle:qName(k, n.intValue) action:@selector(pickQuality:) keyEquivalent:@""];
+			i.target = self;
+			i.representedObject = @[ k, n ];
+		}
+	}
+	NSMenu *v = add(@"View");
+	[v addItemWithTitle:@"Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+	NSMenuItem *mw = [v addItemWithTitle:@"Mini Window" action:@selector(toggleMini:) keyEquivalent:@"p"];
+	mw.target = self;
+	mw.subtitle = @"Stays on top of other windows";
+	NSMenuItem *sp = [v addItemWithTitle:@"Sharper Picture" action:@selector(toggleSharp:) keyEquivalent:@"e"];
+	sp.target = self;
+	sp.subtitle = @"Clearer letters and edges when the picture is enlarged";
+	[v addItem:NSMenuItem.separatorItem];
+	[v addItem:[NSMenuItem sectionHeaderWithTitle:@"Delay behind the PS5"]];
+	[self fillDelays:v];
+	NSStackView *any = [NSStackView stackViewWithViews:@[ [NSTextField labelWithString:@"Custom"], [self makeScale:170] ]];
+	any.edgeInsets = NSEdgeInsetsMake(4, 24, 6, 14);
+	any.frame = (NSRect){NSZeroPoint, any.fittingSize};
+	[v addItemWithTitle:@"Custom" action:nil keyEquivalent:@""].view = any;
+	[v addItem:NSMenuItem.separatorItem];
+	NSMenuItem *nu = [v addItemWithTitle:@"Connection Numbers" action:@selector(toggleNumbers:) keyEquivalent:@"i"];
+	nu.target = self;
+	nu.subtitle = @"Frames, speed and losses in the corner of the picture";
+	NSMenuItem *hi = [v addItemWithTitle:@"Connection Hints" action:@selector(toggleHints:) keyEquivalent:@""];
+	hi.target = self;
+	hi.subtitle = @"Suggest a fix when frames get lost or come late";
+	NSMenu *cp = add(@"Capture");
+	[cp addItemWithTitle:@"Take Screenshot" action:@selector(screenshot:) keyEquivalent:@"s"].target = self;
+	[cp addItemWithTitle:@"Start Recording" action:@selector(toggleRecording:) keyEquivalent:@"r"].target = self;
+	NSMenuItem *cl = [cp addItemWithTitle:@"Save the Last Moment" action:@selector(saveClip:) keyEquivalent:@"r"];
+	cl.target = self;
+	cl.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+	NSMenuItem *sh = [cp addItemWithTitle:@"Share…" action:@selector(share:) keyEquivalent:@"s"];
+	sh.target = self;
+	sh.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+	sh.subtitle = @"Videos go out as a lighter copy";
+	[cp addItem:NSMenuItem.separatorItem];
+	NSMenuItem *kp = [cp addItemWithTitle:@"Keep in Memory" action:nil keyEquivalent:@""];
+	kp.subtitle = @"Reaches the disk only when you save it";
+	kp.submenu = [NSMenu new];
+	for (NSNumber *n in @[ @0, @15, @30, @60, @120 ]) {
+		NSString *t = n.intValue ? [@"Last " stringByAppendingString:momentName(n.intValue)] : @"Nothing";
+		NSMenuItem *i = [kp.submenu addItemWithTitle:t action:@selector(pickMoment:) keyEquivalent:@""];
+		i.target = self;
+		i.tag = n.intValue;
+	}
+	[cp addItemWithTitle:@"Show in Finder" action:@selector(showCaptures:) keyEquivalent:@""].target = self;
+	NSMenu *gp = add(@"Controller");
+	[gp addItemWithTitle:@"No Controller Connected" action:@selector(padInfo:) keyEquivalent:@""].target = self;
+	[gp addItem:NSMenuItem.separatorItem];
+	[gp addItemWithTitle:@"Play with the Controller" action:@selector(togglePad:) keyEquivalent:@""].target = self;
+	[gp addItemWithTitle:@"Vibration and Adaptive Triggers" action:@selector(togglePadFx:) keyEquivalent:@""].target = self;
+	NSMenuItem *nd = [gp addItemWithTitle:@"No Delay While Playing" action:@selector(togglePadDelay:) keyEquivalent:@""];
+	nd.target = self;
+	nd.subtitle = @"The usual delay comes back without the controller";
+	[gp addItem:NSMenuItem.separatorItem];
+	NSMenuItem *ps = [gp addItemWithTitle:@"Press the PS Button" action:@selector(tapPS:) keyEquivalent:@"h"];
+	ps.target = self;
+	ps.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+	ps.subtitle = @"If macOS keeps the one on the controller";
+	NSMenu *kb = add(@"Keyboard");
+	[kb addItemWithTitle:@"Play with Keyboard and Mouse" action:@selector(toggleKeys:) keyEquivalent:@"k"].target = self;
+	[kb addItem:NSMenuItem.separatorItem];
+	self.gameMenu = [NSMenu new];
+	[kb addItemWithTitle:@"Game" action:nil keyEquivalent:@""].submenu = self.gameMenu;
+	[kb addItemWithTitle:@"Keyboard and Mouse Settings…" action:@selector(editKeys:) keyEquivalent:@","].target = self;
+	[kb addItem:NSMenuItem.separatorItem];
+	NSMenuItem *ty = [kb addItemWithTitle:@"Type Text on the PS5" action:@selector(toggleTyping:) keyEquivalent:@""];
+	ty.target = self;
+	ty.subtitle = @"A text field appears here when the PS5 opens its keyboard";
+	[kb addItem:NSMenuItem.separatorItem];
+	[kb addItemWithTitle:@"Mouse Faster" action:@selector(mouseFaster:) keyEquivalent:@"="].target = self;
+	[kb addItemWithTitle:@"Mouse Slower" action:@selector(mouseSlower:) keyEquivalent:@"-"].target = self;
+	NSMenu *a = add(@"Sound");
+	NSMenuItem *mu = [a addItemWithTitle:@"Mute" action:@selector(toggleMute:) keyEquivalent:@"m"];
+	mu.target = self;
+	mu.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+	[a addItemWithTitle:@"Volume Up"
+	             action:@selector(volumeUp:)
+	      keyEquivalent:[NSString stringWithFormat:@"%C", (unichar)NSUpArrowFunctionKey]]
+	    .target = self;
+	[a addItemWithTitle:@"Volume Down"
+	             action:@selector(volumeDown:)
+	      keyEquivalent:[NSString stringWithFormat:@"%C", (unichar)NSDownArrowFunctionKey]]
+	    .target = self;
+	[a addItem:NSMenuItem.separatorItem];
+	NSMenuItem *mi = [a addItemWithTitle:@"Microphone" action:@selector(toggleMic:) keyEquivalent:@"t"];
+	mi.target = self;
+	mi.subtitle = @"Talk in the voice chat on the PS5";
+}
+
+- (BOOL)validateMenuItem:(NSMenuItem *)i {
+	if (i.action == @selector(disconnect:)) return atomic_load(&gRunning);
+	if (i.action == @selector(pickQuality:)) {
+		NSString *k = i.representedObject[0];
+		int n = [i.representedObject[1] intValue];
+		i.title = qName(k, n);
+		i.state = qGet(k) == n;
+	}
+	if (i.action == @selector(toggleIcon:)) i.state = self.icon != nil;
+	if (i.action == @selector(toggleTyping:)) i.state = [self canType];
+	if (i.action == @selector(toggleSharp:)) i.state = self.player.sharp;
+	if (i.action == @selector(pickProfile:)) i.state = [i.representedObject isEqual:self.keys.profile];
+	if (i.action == @selector(addAccount:)) return !atomic_load(&gRunning);
+	if (i.action == @selector(screenshot:)) return [self canCapture];
+	if (i.action == @selector(toggleMini:)) {
+		i.state = self.mini != nil;
+		return self.mini || self.home.hidden;
+	}
+	if (i.action == @selector(saveClip:)) {
+		i.title = [@"Save Last " stringByAppendingString:momentName(self.player.replayLen)];
+		i.subtitle = self.player.replay ? nil : @"First choose how much to keep in memory";
+		return [self canCapture] && self.player.replay;
+	}
+	if (i.action == @selector(share:)) {
+		i.title = [self shareTitle];
+		return _shareFile && !_lighter;
+	}
+	if (i.action == @selector(padInfo:)) {
+		NSString *n = self.pad.name;
+		i.title = n ?: @"No Controller Connected";
+		i.subtitle = n ? nil : @"Pair a DualSense in System Settings → Bluetooth";
+		return NO;
+	}
+	if (i.action == @selector(toggleKeys:)) {
+		i.state = _kb;
+		return _kb || [self canCapture];
+	}
+	if (i.action == @selector(togglePad:)) i.state = self.pad.on;
+	if (i.action == @selector(togglePadFx:)) i.state = self.pad.feedback;
+	if (i.action == @selector(togglePadDelay:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"padlive"];
+	if (i.action == @selector(tapPS:)) return [self canCapture];
+	if (i.action == @selector(toggleNumbers:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"numbers"];
+	if (i.action == @selector(toggleHints:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"hints"];
+	if (i.action == @selector(pickMoment:)) i.state = i.tag == (self.player.replay ? (int)self.player.replayLen : 0);
+	if (i.action == @selector(toggleRecording:)) {
+		i.title = self.recording ? @"Stop Recording" : @"Start Recording";
+		return self.recording || [self canCapture];
+	}
+	if (i.action == @selector(turnOn:)) return !atomic_load(&gRunning) && _state == 620 && !_expect && self.accounts.count;
+	if (i.action == @selector(rest:))
+		return atomic_load(&gRunning) ? atomic_load(&gConnected) : _state == 200 && !_expect && self.accounts.count;
+	if (i.action == @selector(pickDelay:)) i.state = fabs([i.representedObject doubleValue] - self.player.delay) < 0.01;
+	if (i.action == @selector(toggleMic:)) {
+		i.state = _talk;
+		return _talk || [self canCapture];
+	}
+	if (i.action == @selector(toggleMute:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"muted"];
+	return YES;
+}
+
+- (void)toggleSharp:(id)x {
+	BOOL on = !self.player.sharp;
+	[NSUserDefaults.standardUserDefaults setBool:on forKey:@"sharp"];
+	self.player.sharp = on;
+	if ([self canCapture]) [self toast:on ? @"Sharper picture on" : @"Sharper picture off"];
+}
+
+- (void)pickQuality:(NSMenuItem *)i {
+	[self set:i.representedObject[0] to:[i.representedObject[1] intValue]];
+}
+
+- (void)pickPopup:(NSPopUpButton *)b {
+	[self set:b.identifier to:b.selectedItem.tag];
+}
+
+- (void)set:(NSString *)k to:(long)v {
+	if (qGet(k) == v) return;
+	[NSUserDefaults.standardUserDefaults setInteger:v forKey:k];
+	LogLine(@"quality: %@, %@", qName(@"picture", qGet(@"picture")), qName(@"fps", qGet(@"fps")));
+	[self syncQuality];
+	[self forgetNet];
+	if (atomic_load(&gRunning)) atomic_store(&gReopen, true); // the console changes quality only with a new connection
+}
+
+- (void)syncQuality {
+	for (NSView *x in self.quality.arrangedSubviews) {
+		if (![x isKindOfClass:NSPopUpButton.class]) continue;
+		NSPopUpButton *b = (id)x;
+		NSString *k = b.identifier;
+		[b removeAllItems];
+		for (NSNumber *n in qValues(k)) {
+			[b addItemWithTitle:qName(k, n.intValue)];
+			b.lastItem.tag = n.intValue;
+		}
+		[b selectItemWithTag:qGet(k)];
+	}
+}
+
+@end

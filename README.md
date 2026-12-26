@@ -1,0 +1,125 @@
+<p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
+<h1 align="center">ConsoleShift</h1>
+<p align="center">Your PS5 in a Mac window. Watch the game, or play it with a controller or a keyboard and mouse.</p>
+
+![A game in the ConsoleShift window with the sound and capture buttons](docs/images/watching.png)
+
+ConsoleShift is a small open-source Mac app. It shows the picture and sound of your own PlayStation 5 over your home network and sends your
+controller, keyboard and mouse back to it. There is no capture card, no cable and no sign-in to PlayStation Network.
+
+The name says what it does: the game shifts from the console to your Mac. Until December 2026 the app was called L3R3.
+
+> ConsoleShift is not made or approved by Sony. Sony's terms do not allow third-party apps, so you use it at your own risk.
+
+## What it can do
+
+- **Picture:** up to 1080p HDR at 60 frames per second. The PS5 does not stream 4K to it, [here is why](docs/architecture.md#what-we-learned-about-the-ps5).
+- **Sharper picture:** clearer letters and edges when 1080p is enlarged to the size of your screen.
+- **Delay of your choice:** 0.1 seconds to start with, or anything from none to 3 seconds, which hides Wi-Fi glitches.
+- **Controller:** a DualSense connected to the Mac works with its sticks, touchpad, motion, vibration and adaptive triggers.
+- **Keyboard and mouse:** ready-made keys for GTA, Red Dead Redemption 2, Cyberpunk 2077, Elden Ring and other games. Change any of them
+  on a drawing of the controller, or make your own profile.
+- **Typing:** when the PS5 asks for text, type it on the Mac.
+- **Voice chat:** talk with the Mac's microphone. One button turns it on and off.
+- **Capture:** screenshots, recording, saving the last moment after something great has already happened, and sharing it.
+- **Mini window:** a small picture that stays on top while you do something else.
+- **Power:** see whether the PS5 is on, turn it on and put it in rest mode from the Mac.
+- **Menu bar icon:** the same and connecting, without opening the window.
+- **Several PlayStation accounts** in one list.
+
+## What you need
+
+- a Mac with Apple silicon (M1 or newer) and macOS 26 or newer
+- a PS5 on the same home network, best connected by cable
+- 10 minutes for the first setup
+
+## Install
+
+There is no ready-made download, your Mac builds the app itself. It takes three commands.
+
+1. Get the code: press the green **Code** button on this page, then **Download ZIP**, and open the downloaded file.
+2. Open **Terminal**, type `cd` and a space, drag the unpacked folder into the window and press Return.
+3. Check the Mac and install the two libraries the build needs. If something is missing, the command says what to do.
+
+   ```bash
+   make setup
+   ```
+
+4. Build the app and put it into Applications:
+
+   ```bash
+   make install
+   ```
+
+5. Open **ConsoleShift** from Applications. When macOS asks about devices on your local network, press **Allow**.
+
+If a step fails, see [Troubleshooting](docs/troubleshooting.md).
+
+## Connect your PS5
+
+You do this once for every PlayStation account.
+
+1. In ConsoleShift press **Add Account…** and type a name for the list.
+2. Type your PSN nickname and press **Find by Nickname**. The app finds the account ID it needs, this can take up to a minute.
+3. On the PS5, signed in to the same account, open **Settings → System → Remote Play**, turn it on and choose **Link Device**.
+4. Type the 8 digits from the TV into ConsoleShift and press **Add**.
+
+Now press **Connect**. The full guide with pictures is in [Getting started](docs/getting-started.md).
+
+## Play
+
+| | |
+|---|---|
+| Controller | Connect a DualSense to the Mac by Bluetooth, then press Connect |
+| Keyboard and mouse | Press **⌘K** while watching, and ⌘K again to stop |
+| Keys for your game | Choose it next to **Keyboard** on the first screen, or press ⌘1 to ⌘9 while playing |
+| Change the keys | Press **⌘,** then click a button on the drawing and press a key. **Set All Keys** goes through all of them |
+
+![The keyboard and mouse window: a drawn controller with a key next to every button](docs/images/keyboard.png)
+
+All keys and shortcuts are in [Controls](docs/controls.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    PS5["PS5"] <-- "home network" --> Lib["chiaki-ng protocol library"]
+    Lib --> Player["Player: chosen delay, Apple's hardware decoder"]
+    Player --> Window["Mac window"]
+    Player --> Files["Screenshots and recordings"]
+    Input["Controller, keyboard, mouse"] --> Lib
+```
+
+The PS5 has a built-in feature, Remote Play, that streams the game to another device. ConsoleShift speaks the same protocol with the help of the
+open-source library [chiaki-ng](https://github.com/streetpea/chiaki-ng). The picture is decoded by the Mac's video chip, and recordings are
+saved exactly as they arrived, so the app needs little processor time. The details are in [Architecture](docs/architecture.md).
+
+## Privacy
+
+- The game picture, sound and buttons travel only between your PS5 and your Mac.
+- The microphone is off until you turn it on. Your voice goes only to your PS5, which passes it to the voice chat. ConsoleShift does not store it.
+- ConsoleShift never asks for your PlayStation password.
+- The keys that open your PS5 are stored only on your Mac, readable only by you: `~/Library/Application Support/local.ps5-view/accounts.plist`.
+- The only request to the internet is the ID lookup: **Find by Nickname** opens psntools.com in the background and sends it the nickname
+  you typed. You can skip it and [enter the ID by hand](docs/getting-started.md#find-the-account-id-yourself).
+- There are no analytics and no update checks.
+
+## Documentation
+
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | First launch, accounts, rest mode |
+| [Controls](docs/controls.md) | Shortcuts, keyboard layouts, controller |
+| [Troubleshooting](docs/troubleshooting.md) | PS5 not found, stutter, refusals |
+| [Architecture](docs/architecture.md) | How the app is built and what we learned about the PS5 |
+| [Third-party code](THIRD_PARTY.md) | Everything we did not write: origin, version, licence, changes |
+| [Contributing](CONTRIBUTING.md) | Building, testing and sending changes |
+| [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
+
+## Licence
+
+[AGPL-3.0](LICENSE) with the OpenSSL exception, the same as chiaki-ng. If you give the app to someone, give them the source code too:
+`make package` puts both into one archive.
+
+PlayStation, PS5 and DualSense are trademarks of Sony Interactive Entertainment, which has no connection to this project.
+The game on the picture above is drawn for this page.

@@ -1,0 +1,58 @@
+#!/bin/bash
+# Runs the self-tests: tests/run.sh <test app> [name of one test]
+# No console, controller or permission is needed. Windows appear for up to a minute; do not close them.
+# Every test runs in its own copy of the app with its own settings and home folder, so your accounts are never touched.
+set -uo pipefail
+APP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; ONLY="${2:-}"
+HERE="$(cd "$(dirname "$0")" && pwd)"; CLIPS="$HERE/clips"
+OUT="$(dirname "$HERE")/build/test/results"
+rm -rf "$OUT"; mkdir -p "$OUT"
+NAMES=(); PIDS=()
+
+# start <name> <seconds allowed> <text that must be in the output> <arguments...>
+start() {
+	local name=$1 limit=$2 want=$3; shift 3
+	[ -z "$ONLY" ] || [ "$ONLY" = "$name" ] || return 0
+	local dir="$OUT/$name"; mkdir -p "$dir"
+	(
+		"$HERE/isolated.sh" "$name" "$dir/home" "$APP" "$@" >"$dir/output.txt" 2>"$dir/errors.txt" & run=$!
+		( sleep "$limit"; pkill -P $run ) 2>/dev/null & guard=$!
+		wait $run; code=$?
+		pkill -P $guard 2>/dev/null; kill $guard 2>/dev/null
+		if [ $code -ne 0 ]; then echo "exit code $code" >"$dir/failed"
+		elif grep -q '^FAIL' "$dir/output.txt"; then grep '^FAIL' "$dir/output.txt" >"$dir/failed"
+		elif ! grep -qF -- "$want" "$dir/output.txt"; then echo "missing in the output: $want" >"$dir/failed"
+		fi
+	) 2>/dev/null &
+	NAMES+=("$name"); PIDS+=($!)
+}
+
+start accounts   10 'saved 1, read back the same 1'  --listtest
+start connect    20 'connect done'                   --connecttest
+start nickname   20 'window closed: searching 0'     --nicktest
+start sound      20 'slider 0.35 -> 0.35'            --soundtest "$OUT/sound.png"
+start home       20 'volume up: '                    --hometest "$OUT/home.png"
+start keyboard   45 'keys ok'                        --keytest "$CLIPS/count.h265" "$OUT/keyboard.png"
+start controller 45 'end'                            --padtest "$CLIPS/count.h265" "$OUT/controller.png"
+start playback   50 'playback ok'                         --selftest "$CLIPS/count.h265" 200 "$OUT/playback.png"
+start recording  45 'after stop: Recording saved'    --rectest "$CLIPS/count.h265" "$OUT/recording.png" clip mini -delay 0.3
+start hdr        45 'after stop: Recording saved'    --rectest "$CLIPS/ramp.h265" "$OUT/hdr.png" hdr -delay 1
+start typing     45 'typing done'                    --typetest "$CLIPS/count.h265" "$OUT/typing.png"
+start mic        45 'mic done'                       --mictest "$CLIPS/count.h265" "$OUT/mic.png"
+start numbers    45 'numbers done'                   --numbertest "$CLIPS/count.h265" "$OUT/numbers.png"
+start share      45 'share done'                     --sharetest "$CLIPS/count.h265" "$OUT/share.png"
+start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h265" "$OUT/share-hdr.png" hdr
+start icon       90 'icon done'                      --icontest "$OUT/icon.png"
+start hint-loss  50 'shown: '                        --hinttest "$CLIPS/count.h265" loss yes "$OUT/hint-loss.png"
+start hint-clean 50 'end: shown 0'                   --hinttest "$CLIPS/count.h265" clean - "$OUT/hint-clean.png"
+wait # the next one counts every frame on screen, so it needs the computer for itself
+start sharp      45 'sharp done'                     --sharptest "$CLIPS/count.h265" "$OUT/sharp.png"
+[ ${#NAMES[@]} -gt 0 ] || { echo "No test named \"$ONLY\""; exit 1; }
+
+bad=0
+for i in "${!NAMES[@]}"; do
+	wait "${PIDS[$i]}" 2>/dev/null; n=${NAMES[$i]}
+	if [ -f "$OUT/$n/failed" ]; then bad=1; printf 'FAIL  %-11s %s\n' "$n" "$(head -3 "$OUT/$n/failed" | tr '\n' ';')"; else printf 'ok    %s\n' "$n"; fi
+done
+echo "Output and pictures: build/test/results"
+exit $bad
