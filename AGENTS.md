@@ -16,6 +16,7 @@ comes from the bundled C library chiaki-ng. No Xcode project, no package manager
 | Compare `third_party/` with upstream | `make verify` (needs internet) |
 | Redraw `docs/images` | `make screenshots` (needs ffmpeg) |
 | Archive with app and source | `make package` |
+| Disk image for a release | `make dmg` → `dist/ConsoleShift.dmg` |
 
 Test output and pictures land in `build/test/results/<name>/` and `build/test/results/*.png`. Look at the pictures after changing the interface.
 

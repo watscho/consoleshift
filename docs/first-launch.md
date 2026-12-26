@@ -7,5 +7,5 @@
 4. Press **Add Account…**, type your PSN nickname and press **Find by Nickname**.
 5. On the PS5 open **Settings → System → Remote Play → Link Device** and type the 8 digits into the app.
 
-The complete guide is in `source/docs/getting-started.md`. The folder `source` is the full source code, the app's licence requires it to
-travel with the app. If you do not want to run a program built by someone else, build it yourself: `source/README.md`.
+The complete guide and the full source code are at https://github.com/watscho/consoleshift. If you got the app in a ZIP, the source is also
+next to it, in the folder `source`. If you do not want to run a program built by someone else, build it yourself: see `README.md` there.

@@ -30,11 +30,21 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
 
 - a Mac with Apple silicon (M1 or newer) and macOS 26 or newer
 - a PS5 on the same home network, best connected by cable
-- to build the app: [Homebrew](https://brew.sh) and Apple's command line tools (`xcode-select --install` in Terminal)
+- only if you build the app yourself: [Homebrew](https://brew.sh) and Apple's command line tools (`xcode-select --install` in Terminal)
 
 ## Install
 
-There is no ready-made download, your Mac builds the app itself with two commands.
+1. Download [**ConsoleShift.dmg**](https://github.com/watscho/consoleshift/releases/latest/download/ConsoleShift.dmg), open it and drag
+   **ConsoleShift** to **Applications**.
+2. Open ConsoleShift from Applications. The app is not signed with an Apple developer account, so macOS blocks it the first time. Press
+   **Done**, open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**.
+3. When macOS asks about devices on your local network, press **Allow**.
+
+All versions are on the [Releases](https://github.com/watscho/consoleshift/releases) page.
+
+### Build it yourself
+
+Your Mac can also build the app from the source with two commands. Then macOS does not block it.
 
 1. Get the code: press the green **Code** button on this page, then **Download ZIP**, and open the downloaded file.
 2. Open **Terminal**, type `cd` and a space, drag the unpacked folder into the window and press Return.

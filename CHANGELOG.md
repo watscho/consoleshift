@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
+- The app can be downloaded ready-made, as ConsoleShift.dmg on the Releases page. It is not signed with an Apple developer account, so macOS
+  asks you to allow it the first time
 - The app is now called ConsoleShift instead of L3R3. Accounts, keys and settings stay. Recordings go to Movies → ConsoleShift, older ones
   stay in Movies → L3R3. Files with keys end in `.consoleshiftkeys`, and `.l3r3keys` files still open
 - Keyboard profiles for games: GTA VI (chosen at the start), GTA V, Red Dead Redemption 2, Cyberpunk 2077, The Witcher 3, Elden Ring,

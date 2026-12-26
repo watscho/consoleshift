@@ -31,7 +31,7 @@ LIBOBJ   := $(LIBSRC:%.c=build/obj/%.o)
 APPOBJ   := $(APPSRC:%.m=build/obj/%.o)
 TESTOBJ  := $(APPSRC:%.m=build/obj-test/%.o)
 
-.PHONY: all run install test package setup screenshots format verify clean help
+.PHONY: all run install test package dmg setup screenshots format verify clean help
 .DEFAULT_GOAL := all
 MAKEFLAGS += -j$(shell sysctl -n hw.ncpu)
 
@@ -52,6 +52,9 @@ test: $(TESTAPP) ## Build the test app and run all self-tests, no console needed
 
 package: $(BUNDLE) ## Put the app, the guide and the sources into dist/*.zip
 	./scripts/package.sh "$(BUNDLE)"
+
+dmg: $(BUNDLE) ## Make dist/ConsoleShift.dmg for a release
+	./scripts/dmg.sh "$(BUNDLE)"
 
 setup: ## Check this Mac and install what the build needs
 	./scripts/setup.sh
