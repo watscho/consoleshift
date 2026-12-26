@@ -1,15 +1,11 @@
 <p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
 <h1 align="center">ConsoleShift</h1>
-<p align="center">Your PS5 in a Mac window. Watch the game, or play it with a controller or a keyboard and mouse.</p>
+<p align="center">Play games from your PS5 on your Mac with a keyboard, mouse or controller, over your home network.</p>
 
 ![A game in the ConsoleShift window with the sound and capture buttons](docs/images/watching.png)
 
 ConsoleShift is a small open-source Mac app. It shows the picture and sound of your own PlayStation 5 over your home network and sends your
-controller, keyboard and mouse back to it. There is no capture card, no cable and no sign-in to PlayStation Network.
-
-The name says what it does: the game shifts from the console to your Mac. Until December 2026 the app was called L3R3.
-
-> ConsoleShift is not made or approved by Sony. Sony's terms do not allow third-party apps, so you use it at your own risk.
+controller, keyboard and mouse back to it. There is no capture card, no HDMI cable and no sign-in to PlayStation Network.
 
 ## What it can do
 
@@ -17,11 +13,14 @@ The name says what it does: the game shifts from the console to your Mac. Until 
 - **Sharper picture:** clearer letters and edges when 1080p is enlarged to the size of your screen.
 - **Delay of your choice:** 0.1 seconds to start with, or anything from none to 3 seconds, which hides Wi-Fi glitches.
 - **Controller:** a DualSense connected to the Mac works with its sticks, touchpad, motion, vibration and adaptive triggers.
+  Other controllers that macOS supports work too, without the DualSense effects.
 - **Keyboard and mouse:** ready-made keys for GTA, Red Dead Redemption 2, Cyberpunk 2077, Elden Ring and other games. Change any of them
-  on a drawing of the controller, or make your own profile.
+  on a drawing of the controller, make your own profile, or save one to a file for a friend.
 - **Typing:** when the PS5 asks for text, type it on the Mac.
-- **Voice chat:** talk with the Mac's microphone. One button turns it on and off.
+- **Voice chat:** talk with the Mac's microphone. One button turns it on and off. The PS5 hears the voice, but a chat with other people has
+  not been tried yet.
 - **Capture:** screenshots, recording, saving the last moment after something great has already happened, and sharing it.
+- **Connection numbers:** frames, speed and losses in a corner of the picture (⌘I), to see whether the network keeps up.
 - **Mini window:** a small picture that stays on top while you do something else.
 - **Power:** see whether the PS5 is on, turn it on and put it in rest mode from the Mac.
 - **Menu bar icon:** the same and connecting, without opening the window.
@@ -31,11 +30,11 @@ The name says what it does: the game shifts from the console to your Mac. Until 
 
 - a Mac with Apple silicon (M1 or newer) and macOS 26 or newer
 - a PS5 on the same home network, best connected by cable
-- 10 minutes for the first setup
+- to build the app: [Homebrew](https://brew.sh) and Apple's command line tools (`xcode-select --install` in Terminal)
 
 ## Install
 
-There is no ready-made download, your Mac builds the app itself. It takes three commands.
+There is no ready-made download, your Mac builds the app itself with two commands.
 
 1. Get the code: press the green **Code** button on this page, then **Download ZIP**, and open the downloaded file.
 2. Open **Terminal**, type `cd` and a space, drag the unpacked folder into the window and press Return.
@@ -64,7 +63,8 @@ You do this once for every PlayStation account.
 3. On the PS5, signed in to the same account, open **Settings → System → Remote Play**, turn it on and choose **Link Device**.
 4. Type the 8 digits from the TV into ConsoleShift and press **Add**.
 
-Now press **Connect**. The full guide with pictures is in [Getting started](docs/getting-started.md).
+Now press **Connect**. To play and not only watch, choose the account that the game is running under: a game started by another account does
+not react to your keys and buttons. The full guide with pictures is in [Getting started](docs/getting-started.md).
 
 ## Play
 
@@ -76,6 +76,9 @@ Now press **Connect**. The full guide with pictures is in [Getting started](docs
 | Change the keys | Press **⌘,** then click a button on the drawing and press a key. **Set All Keys** goes through all of them |
 
 ![The keyboard and mouse window: a drawn controller with a key next to every button](docs/images/keyboard.png)
+
+Some online games treat a keyboard that acts as a controller as cheating. Check the rules of the game before you use it in
+competitive matches.
 
 All keys and shortcuts are in [Controls](docs/controls.md).
 
@@ -114,7 +117,6 @@ saved exactly as they arrived, so the app needs little processor time. The detai
 | [Architecture](docs/architecture.md) | How the app is built and what we learned about the PS5 |
 | [Third-party code](THIRD_PARTY.md) | Everything we did not write: origin, version, licence, changes |
 | [Contributing](CONTRIBUTING.md) | Building, testing and sending changes |
-| [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
 
 ## Licence
 

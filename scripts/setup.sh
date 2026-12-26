@@ -20,4 +20,4 @@ if [ ${#need[@]} -gt 0 ]; then
 		"$brew" install "${need[@]}" || ok=0
 	else say missing "${need[*]}. Install Homebrew from https://brew.sh, then run make setup again"; ok=0; fi
 fi
-[ $ok = 1 ] && echo "Everything is ready. Next: make run" || { echo "Fix what is marked as missing and run make setup again."; exit 1; }
+[ $ok = 1 ] && echo "Everything is ready. Next: make install" || { echo "Fix what is marked as missing and run make setup again."; exit 1; }

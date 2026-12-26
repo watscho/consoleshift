@@ -7,7 +7,7 @@ The app itself carries this page and all licence texts in `ConsoleShift.app/Cont
 
 | What | Version | Licence | What it does here | Changed? |
 |---|---|---|---|---|
-| [chiaki-ng](https://github.com/streetpea/chiaki-ng), library part | v1.10.1 | AGPL-3.0 with OpenSSL exception | The whole Remote Play protocol | [Two changes](#our-changes-to-chiaki-ng) |
+| [chiaki-ng](https://github.com/streetpea/chiaki-ng), library part | v1.10.1 | AGPL-3.0 with OpenSSL exception | The whole Remote Play protocol | [Three changes](#our-changes-to-chiaki-ng) |
 | [nanopb](https://github.com/nanopb/nanopb) | 0.4.9.2 | zlib | Reads and writes the protocol's messages | No |
 | [Jerasure](https://github.com/streetpea/jerasure) | 2.0 | BSD 3-Clause | Restores lost network packets | No |
 | [GF-Complete](https://github.com/streetpea/gf-complete) | 1.0 | BSD 3-Clause | Arithmetic for Jerasure | No |
