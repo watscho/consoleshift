@@ -3,6 +3,10 @@
 #include <chiaki/session.h>
 
 #define MOUSE_CODE 1000 // mouse codes: 1000 left button, 1001 right, 1002 middle and so on
+#define SPEED 1.0       // mouse speed to start with, shown as 100%
+#define SLOWEST 0.2
+#define FASTEST 10.0
+#define DEAD 0.12 // smallest move to start with; it can be 0 to 1
 
 // A profile is the keys and the mouse settings for one game. It has one or two layouts, for example On Foot and Driving.
 // Ready-made profiles come from Games.m; the user can change them and add their own.
@@ -19,6 +23,7 @@
 @property (readonly) NSArray<NSString *> *layouts;  // names of the chosen profile's layouts
 @property (nonatomic) int layout;                   // number of the active one
 @property (readonly) NSString *title;               // "GTA VI · Driving"
+@property (readonly) BOOL tellsCar;                 // the game lets us know when the player drives
 - (NSString *)nameOf:(NSString *)profile;
 - (BOOL)isOwn:(NSString *)profile;
 - (void)choose:(NSString *)profile;

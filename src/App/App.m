@@ -101,7 +101,8 @@ App *gApp;
 		@"menubar" : @YES,
 		@"typing" : @YES,
 		@"pad" : @YES,
-		@"padfx" : @YES
+		@"padfx" : @YES,
+		@"carkeys" : @YES
 	}];
 	NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
 	if ([ud objectForKey:@"pic"]) { // setting from a version that had 4K first in the list
@@ -125,6 +126,7 @@ App *gApp;
 	self.pad.log = ^(NSString *t) { LogLine(@"%@", t); };
 	self.pad.send = ^(ChiakiControllerState *st) { chiaki_session_set_controller_state(&gSession, st); };
 	self.pad.onChange = ^(BOOL came) { [me padCame:came]; };
+	self.pad.onCar = ^(BOOL in) { [me car:in]; };
 	[NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification
 	                                                            object:nil
 	                                                             queue:NSOperationQueue.mainQueue
@@ -133,7 +135,11 @@ App *gApp;
 	                                                        }]; // switched to another desktop: the cursor must come back
 	self.keys = [Keys new];
 	self.keys.send = ^(ChiakiControllerState st) { [me.pad setKeys:st]; };
-	self.keys.onLayout = ^{ [me toast:me.keys.title]; };
+	self.keys.onLayout = ^{
+		if (!me.keys.layout) [me.pad leaveCar];
+		LogLine(@"layout: %@", me.keys.layouts[me.keys.layout]);
+		[me tellLayout];
+	};
 	self.keys.onProfiles = ^{
 		[me syncProfiles];
 		if (me.home.hidden) [me toast:me.keys.title];
@@ -167,6 +173,7 @@ App *gApp;
 	[self buildWindow];
 	[self buildMic];
 	[self syncProfiles];
+	[self applyDelay];
 
 #ifdef CONSOLESHIFT_TESTS
 	if ([self selfTestBeforeHome]) return;

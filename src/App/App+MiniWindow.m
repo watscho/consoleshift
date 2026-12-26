@@ -91,8 +91,10 @@
 	r.spacing = on ? 5 : 10;
 	[r setCustomSpacing:on ? 5 : 20 afterView:self.micBtn];
 	self.hudBottom.constant = on ? -10 : -28;
-	self.hintTop.constant = on ? 48 : 16;
-	self.hintText.hidden = on;
+	((NSStackView *)self.hintTitle.superview).orientation = on ? NSUserInterfaceLayoutOrientationVertical
+	                                                           : NSUserInterfaceLayoutOrientationHorizontal;
+	self.hintText.hidden = on || !self.hintText.stringValue.length;
+	[self placeHint];
 	self.hud.hidden = YES;
 	[self syncShare];
 	[self countNumbers];

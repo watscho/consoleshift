@@ -477,9 +477,9 @@ int selfTestCommand(int argc, const char **argv) {
 			       self.hud.hidden ? "hidden" : "visible");
 		};
 		st("start");
-		BOOL first = self.player.delay == 0.1 && [self.delay.titleOfSelectedItem isEqual:@"0.1 seconds (default)"] &&
+		BOOL first = self.player.delay == 0.15 && [self.delay.titleOfSelectedItem isEqual:@"0.15 seconds (default)"] &&
 		             self.delay.lastItem.hidden;
-		printf("%s 0.1 seconds until something else is chosen\n", first ? "ok  " : "FAIL");
+		printf("%s 0.15 seconds until something else is chosen\n", first ? "ok  " : "FAIL");
 		[self.delay.menu performActionForItemAtIndex:1];
 		st("list 0.1");
 		for (NSMenuItem *x in NSApp.mainMenu.itemArray)
@@ -500,14 +500,14 @@ int selfTestCommand(int argc, const char **argv) {
 		void (^rest)(void) = ^{ [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.25]]; };
 		want(@"delay None: the scale says so", [here.text.stringValue isEqual:@"None"] && self.delay.lastItem.hidden);
 		slide(here, 0.3);
-		slide(here, 0.184);
+		slide(here, 0.2255);
 		want(@"the number follows at once, the picture waits until the slider rests",
-		     [here.text.stringValue isEqual:@"0.15 s"] && [menu.text.stringValue isEqual:@"0.15 s"] && !self.player.delay);
+		     [here.text.stringValue isEqual:@"0.20 s"] && [menu.text.stringValue isEqual:@"0.20 s"] && !self.player.delay);
 		rest();
-		st("scale 0.15");
-		want(@"0.15: set, saved, shown in the list and on both scales",
-		     self.player.delay == 0.15 && [NSUserDefaults.standardUserDefaults doubleForKey:@"delay"] == 0.15 &&
-		         [self.delay.titleOfSelectedItem isEqual:@"0.15 seconds"] && !self.delay.lastItem.hidden &&
+		st("scale 0.2");
+		want(@"0.2: set, saved, shown in the list and on both scales",
+		     self.player.delay == 0.2 && [NSUserDefaults.standardUserDefaults doubleForKey:@"delay"] == 0.2 &&
+		         [self.delay.titleOfSelectedItem isEqual:@"0.2 seconds"] && !self.delay.lastItem.hidden &&
 		         fabs(menu.slider.doubleValue - here.slider.doubleValue) < 0.001);
 		[self shot:win.contentView to:[args.lastObject stringByReplacingOccurrencesOfString:@".png" withString:@"-scale.png"]];
 		slide(menu, 0);
@@ -753,6 +753,7 @@ int selfTestCommand(int argc, const char **argv) {
 	[k press:17 down:YES];
 	want([NSString stringWithFormat:@"T while W is held: W is the gas (%@)", k.title],
 	     [k.title isEqual:@"GTA V · Driving"] && st.r2_state == 255 && !st.left_y);
+	want(@"the message tells how to go back", [self.badgeText.stringValue isEqual:@"GTA V · Driving · T switches back"]);
 	[k press:49 down:YES];
 	want(@"Space is the handbrake", st.buttons == 1 << 9);
 	[k press:17 down:NO];
@@ -762,7 +763,6 @@ int selfTestCommand(int argc, const char **argv) {
 	[k press:17 down:YES];
 	want(@"T again: On Foot", k.layout == 0);
 	k.captured = YES;
-	k.captured = NO;
 	int dup = 0;
 	NSArray *must = @[
 		@"x", @"o", @"sq", @"tr", @"l1", @"r1", @"l2", @"r2", @"l3", @"r3", @"du", @"dd", @"dl", @"dr", @"ll", @"lr", @"opt", @"touch"
@@ -812,7 +812,7 @@ int selfTestCommand(int argc, const char **argv) {
 	     [third.keyEquivalent isEqual:@"3"] && [k.title isEqual:third.title] && [self.homeGame.titleOfSelectedItem isEqual:third.title]);
 	k.speed = 2;
 	[k choose:@"gta5"];
-	want(@"mouse speed belongs to the profile", k.speed == 1);
+	want(@"mouse speed belongs to the profile, 100% to start with", k.speed == 1);
 	[k add:@"My GTA"];
 	NSString *mine = k.profile;
 	[k set:5 action:@"o" slot:0 layout:0];
@@ -885,9 +885,14 @@ int selfTestCommand(int argc, const char **argv) {
 		spin(.08);
 		return [[seen sortedArrayUsingSelector:@selector(compare:)][seen.count / 2] doubleValue];
 	};
+	k.speed = 1;
 	double slow = run(160), mid = run(480), fast = run(3000);
 	k.speed = 2;
 	double twice = run(480);
+	k.speed = 100;
+	double top = k.speed, most = run(100);
+	k.speed = 0;
+	double least = k.speed;
 	k.speed = 1;
 	k.invert = YES;
 	[k moveX:0 y:20];
@@ -897,11 +902,38 @@ int selfTestCommand(int argc, const char **argv) {
 	spin(.08);
 	want([NSString stringWithFormat:@"mouse at 160, 480, 3000 points/s: stick %.2f, %.2f, %.2f; speed 200%%: %.2f", slow, mid, fast, twice],
 	     slow > .15 && slow < .28 && mid > .33 && mid < .45 && fast > .99 && twice > .55 && twice < .75);
+	want([NSString stringWithFormat:@"mouse speed goes from %.0f%% to %.0f%%, stick at 100 points/s %.2f", least * 100, top * 100, most],
+	     least == .2 && top == 10 && most > .55 && most < .78);
 	want(@"inverted", inv);
+	k.dead = 5;
+	double big = k.dead, full = run(20);
+	k.dead = -1;
+	double none = k.dead;
+	k.dead = DEAD;
+	want([NSString
+	         stringWithFormat:@"smallest move goes from %.0f%% to %.0f%%, stick then at 20 points/s %.2f", none * 100, big * 100, full],
+	     !none && big == 1 && full > .99);
 	k.captured = NO;
 	// 3. settings window: the drawn controller
 	[self editKeys:nil];
 	KeysEditor *ed = self.keysEditor;
+	NSSlider *sp = [ed valueForKey:@"_speed"], *sm = [ed valueForKey:@"_dead"];
+	NSTextField *spT = [ed valueForKey:@"_speedT"], *smT = [ed valueForKey:@"_deadT"];
+	void (^drag)(NSSlider *, double) = ^(NSSlider *s, double v) {
+		s.doubleValue = v;
+		[s sendAction:s.action to:s.target];
+		[ed.window.contentView layoutSubtreeIfNeeded];
+	};
+	double place = sp.doubleValue / (sp.maxValue - sp.minValue) - sp.minValue / (sp.maxValue - sp.minValue);
+	drag(sm, 9);
+	BOOL alone = k.dead == 1 && k.speed == 1 && [smT.stringValue isEqual:@"100%"] && NSWidth(smT.frame) >= smT.fittingSize.width;
+	drag(sp, 9);
+	want([NSString stringWithFormat:@"sliders: 100%% stands at %.0f%% of the way, the ends are %@ and %@", place * 100, spT.stringValue,
+	                                smT.stringValue],
+	     alone && place > .3 && place < .5 && k.speed == 10 && k.dead == 1 && [spT.stringValue isEqual:@"1000%"] &&
+	         NSWidth(spT.frame) >= spT.fittingSize.width);
+	drag(sp, 0);
+	k.dead = DEAD;
 	NSMutableArray<NSButton *> *bs = [NSMutableArray new];
 	__block NSView *pad = nil;
 	__block __weak void (^weak)(NSView *);
@@ -1166,7 +1198,7 @@ int selfTestCommand(int argc, const char **argv) {
 	if (got) [k take:got];
 	want([NSString stringWithFormat:@"odd values are tamed: speed %.1f, smallest move %.2f, name of %lu", k.speed, k.dead,
 	                                [k nameOf:k.profile].length],
-	     got && k.speed == 4 && k.dead == 0 && [k nameOf:k.profile].length <= 60 && [[k nameOf:k.profile] hasPrefix:@"Long name"] &&
+	     got && k.speed == 10 && k.dead == 0 && [k nameOf:k.profile].length <= 60 && [[k nameOf:k.profile] hasPrefix:@"Long name"] &&
 	         [k code:@"lu" slot:0 layout:0] == 13 && [k code:@"lu" slot:1 layout:0] == -1 && [k code:@"ld" slot:0 layout:0] == -1 &&
 	         [k code:@"ll" slot:0 layout:0] == -1 && [k code:@"r2" slot:0 layout:1] == 13);
 	[k remove];
@@ -1254,6 +1286,7 @@ int selfTestCommand(int argc, const char **argv) {
 	[k choose:@"gta6"];
 	[ed.window close];
 	self.keysEditor = nil;
+	k.speed = SPEED;
 	[self editKeys:nil];
 	spin(.2);
 	[self shot:self.keysEditor.window.contentView to:png];
@@ -1311,11 +1344,15 @@ int selfTestCommand(int argc, const char **argv) {
 				if (i == 80) {
 					now("⌘K the first time");
 					[self miniReport:"window" png:[png stringByReplacingOccurrencesOfString:@".png" withString:@"-win.png"]];
+					want(@"the message names the account that plays", [self.badgeText.stringValue hasPrefix:@"Living Room · GTA VI"]);
+					want(@"playing starts at once, with a tip and the same delay",
+					     self->_locked && !self.hint.hidden && !self.hintYes.hidden && fabs(self.player.delay - 1) < .001);
 					[self.hintYes performClick:nil];
 				}
 				if (i == 110) {
-					now("answered No Delay");
-					want(@"the message names the account that plays", [self.badgeText.stringValue hasPrefix:@"Living Room · GTA VI"]);
+					now("took the shorter delay");
+					want(@"the tip sets 0.15 seconds and the game goes on",
+					     self->_locked && self.hint.hidden && fabs(self.player.delay - 0.15) < .001);
 				}
 				if (i == 120) [self showSound];
 				if (i == 125) now("mouse moved in game");
@@ -1356,12 +1393,58 @@ int selfTestCommand(int argc, const char **argv) {
 				if (i == 200) [self toggleKeys:nil];
 				if (i == 210) now("⌘K again");
 				if (i == 220) [self toggleKeys:nil];
-				if (i == 230) now("⌘K, delay already chosen");
+				if (i == 230) {
+					now("⌘K once more");
+					want(@"the tip comes once per connection", self->_kb && self.hint.hidden);
+				}
+				if (i == 235) { // the texts for every kind of delay, in the smallest window
+					NSRect big = self.win.frame;
+					[self.win setFrame:NSMakeRect(0, 0, self.win.minSize.width, self.win.minSize.height) display:YES];
+					for (NSNumber *d in @[ @0, @0.05, @0.15, @0.2, @2.95 ]) {
+						BOOL longer = d.doubleValue > 0.16;
+						[self endTip];
+						[self useDelay:d];
+						self->_tipSeen = NO;
+						[self showTip];
+						[self.win.contentView layoutSubtreeIfNeeded];
+						BOOL fits = YES;
+						for (NSTextField *l in @[ self.hintTitle, self.hintText ])
+							if (NSWidth(l.frame) < l.fittingSize.width - 1 || NSHeight(l.frame) < l.fittingSize.height - 1) fits = NO;
+						want([NSString stringWithFormat:@"tip at %@ s: %@", d,
+						                                longer ? [NSString stringWithFormat:@"\"%@\" [%@], one line",
+						                                                                    self.hintTitle.stringValue, self.hintYes.title]
+						                                       : @"none"],
+						     self.hint.hidden != longer &&
+						         (!longer || (fits && self.hintText.hidden && self.hintNo.hidden && NSHeight(self.hint.frame) < 36 &&
+						                      !NSIntersectsRect(self.hint.frame, self.badge.frame))));
+						if (d.doubleValue == 0.2)
+							[self shot:self.win.contentView to:[png stringByReplacingOccurrencesOfString:@".png" withString:@"-tip.png"]];
+					}
+					[self endTip];
+					want(@"the tip goes, the delay stays", self.hint.hidden && fabs(self.player.delay - 2.95) < .001);
+					[NSUserDefaults.standardUserDefaults setBool:NO forKey:@"hints"];
+					self->_tipSeen = NO;
+					[self showTip];
+					want(@"no tip with Connection Hints off", self.hint.hidden);
+					[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"hints"];
+					self->_tipSeen = YES;
+					[self.win setFrame:big display:YES];
+				}
 				if (i == 240) [self toggleMini:nil];
 				if (i == 260) now("mini window");
 				if (i == 280) [self toggleKeys:nil];
 				if (i == 300) now("⌘K in the mini window");
-				if (i == 310) {
+				if (i == 305) {
+					[self useDelay:@1];
+					self->_tipSeen = NO;
+					self.badge.hidden = YES;
+					[self showTip];
+					[self.win.contentView layoutSubtreeIfNeeded];
+					want(@"with nothing in the corner the tip is at the very top", !self.hint.hidden && self.hintTop.constant == 6);
+				}
+				if (i == 545) want(@"the tip is there for a few seconds", !self.hint.hidden);
+				if (i == 635) want(@"and goes by itself, the delay stays", self.hint.hidden && fabs(self.player.delay - 1) < .001);
+				if (i == 640) {
 					[self showHome:nil];
 					now("back to accounts");
 					want(@"with two accounts the first screen tells which one to choose", !self.homeNote.hidden);
@@ -1416,6 +1499,175 @@ int selfTestCommand(int argc, const char **argv) {
 		pcm[i * 2] = i % 2 ? 16384 : -16384;
 		pcm[i * 2 + 1] = i % 2 ? 20 : -20;
 	}
+	NSMutableArray<NSString *> *told = [NSMutableArray new];
+	void (^log)(NSString *) = pad.log;
+	pad.log = ^(NSString *s) {
+		@synchronized(told) {
+			[told addObject:s];
+		}
+	};
+	ChiakiEvent te = {.type = CHIAKI_EVENT_TRIGGER_EFFECTS};
+	te.trigger_effects.type_left = 0x21;
+	te.trigger_effects.type_right = 0x05;
+	te.trigger_effects.left[0] = 0xfc;
+	for (int i = 0; i < 5; i++) [pad event:&te];
+	te.trigger_effects.type_left = 0x05;
+	[pad event:&te];
+	usleep(300000);
+	[pad haptics:(void *)pcm size:120];
+	[pad haptics:(void *)pcm size:120];
+	[pad haptics:(void *)pcm size:120];
+	usleep(50000);
+	pad.log = log;
+	want([@"the log tells changes of the triggers once: " stringByAppendingString:[told componentsJoinedByString:@" | "]],
+	     told.count == 3 && [told[0] isEqual:@"triggers: left 21 fc000000000000000000, right 05 00000000000000000000"] &&
+	         [told[1] hasPrefix:@"triggers: left 05 "] && [told[2] isEqual:@"vibration: left 0.750, right 0.000, strongest 0.75"]);
+	// The triggers as GTA VI set them on 2026-12-26 in a car and on a jet ski
+	ChiakiEvent (^fx)(int, int, int, int) = ^(int lt, int lz, int rt, int rz) {
+		ChiakiEvent e = {.type = CHIAKI_EVENT_TRIGGER_EFFECTS};
+		e.trigger_effects.type_left = lt;
+		e.trigger_effects.type_right = rt;
+		e.trigger_effects.left[0] = lz;
+		e.trigger_effects.left[1] = lz >> 8;
+		e.trigger_effects.right[0] = rz;
+		e.trigger_effects.right[1] = rz >> 8;
+		return e;
+	};
+	int (^sign)(ChiakiEvent) = ^(ChiakiEvent e) { return carSign(&e.trigger_effects); };
+	want(@"car: the brake from zones 7, 6, 5, 4 or 3 and the gas in zone 7", ({
+		     BOOL all = YES;
+		     for (NSNumber *z in @[ @0x380, @0x3c0, @0x3e0, @0x3f0, @0x3f8 ]) all = all && sign(fx(0x21, z.intValue, 0x21, 0x80)) == 1;
+		     all;
+	     }));
+	want(@"car: sitting still, and under way with the brake free",
+	     sign(fx(0x21, 0x3ff, 0x21, 0x3ff)) == 1 && sign(fx(0x05, 0, 0x21, 0x80)) == 1);
+	want(@"no answer: gas free for a moment, an unknown resistance",
+	     sign(fx(0x21, 0x380, 0x05, 0)) == -1 && sign(fx(0x21, 0x3fc, 0x21, 0x3fc)) == -1);
+	want(@"a gun", sign(fx(0x05, 0, 0x25, 0x104)) == 2 && sign(fx(0x21, 0x3fc, 0x25, 0x104)) == 2);
+	ChiakiEvent gun = fx(0x21, 0x3ff, 0x25, 0x0c); // as GTA VI sent it with a gun on foot
+	gun.trigger_effects.left[5] = gun.trigger_effects.right[2] = 1;
+	want(@"the gun as GTA VI sent it", sign(gun) == 2);
+	want(@"on foot: both free", sign(fx(0x05, 0, 0x05, 0)) == 0 && sign(fx(0, 0, 0, 0)) == 0);
+	Keys *k = self.keys;
+	void (^play)(ChiakiEvent, double) = ^(ChiakiEvent e, double sec) {
+		[pad event:&e];
+		[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:sec]];
+	};
+	void (^hold)(uint32_t, uint8_t) = ^(uint32_t buttons, uint8_t r2) {
+		ChiakiControllerState s;
+		chiaki_controller_state_set_idle(&s);
+		s.buttons = buttons;
+		s.r2_state = r2;
+		[pad setKeys:s];
+	};
+	void (^triangle)(void) = ^{
+		hold(CHIAKI_CONTROLLER_BUTTON_PYRAMID, 0);
+		hold(0, 0);
+	};
+	ChiakiEvent foot = fx(0x05, 0, 0x05, 0), car = fx(0x21, 0x380, 0x21, 0x80), half = fx(0x21, 0x380, 0x05, 0);
+	_kb = YES;
+	self.home.hidden = YES;
+	[k choose:@"gta6"];
+	play(foot, .4);
+	want(@"on foot from the start: nothing changes", k.layout == 0);
+	play(car, .1);
+	want(@"not at once", k.layout == 0);
+	play(half, .1);
+	play(car, .4);
+	want([@"in the car: " stringByAppendingString:self.badgeText.stringValue],
+	     k.layout == 1 && [self.badgeText.stringValue isEqual:@"GTA VI · Driving · T switches back"]);
+	play(half, .4);
+	play(fx(0x21, 0x3ff, 0x21, 0x3ff), .4);
+	want(@"the gas free, then standing: still Driving", k.layout == 1);
+	play(foot, .1);
+	play(car, .4);
+	want(@"both free for a moment: still Driving", k.layout == 1);
+	k.captured = YES;
+	[k press:17 down:YES];
+	[k press:17 down:NO];
+	k.captured = NO;
+	play(half, .4);
+	play(car, .4);
+	want(@"T in the car wins until the player gets out", k.layout == 0);
+	triangle();
+	play(foot, .4);
+	want(@"out of the car: On Foot", k.layout == 0);
+	play(fx(0x21, 0x3fc, 0x25, 0x104), .4);
+	want(@"aiming on foot: still On Foot", k.layout == 0);
+	play(car, .4);
+	BOOL again = k.layout == 1;
+	triangle();
+	play(foot, .4);
+	want(@"the next car, and out of it", again && k.layout == 0 && [self.badgeText.stringValue hasPrefix:@"GTA VI · On Foot"]);
+	// Off a jet ski and on it again, as in a real game: it stands until the gas is pressed, and the brake can stay free
+	ChiakiEvent stands = fx(0x21, 0x3ff, 0x21, 0x3ff), gas = fx(0x05, 0, 0x21, 0x80);
+	int got = 0, right = 0;
+	for (NSNumber *v in @[ @1, @2, @1, @0, @3, @2, @0, @3, @2, @1, @0, @3 ]) {
+		int n = v.intValue;
+		if (!n) triangle();
+		play(n == 0 ? foot : n == 1 ? car : n == 2 ? gas : stands, .35);
+		for (int w = 0; w < 20 && k.layout != (n > 0); w++) // a busy Mac is late
+			[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.1]];
+		got++;
+		right += k.layout == (n > 0);
+	}
+	want([NSString stringWithFormat:@"a jet ski three times in a row: right after %d of %d changes", right, got], right == got);
+	triangle();
+	play(foot, .4);
+	// A moped, as in the log of 2026-12-26: △ to get on, 1.2 s of starting, then the triggers are free until the gas is pressed
+	triangle();
+	play(stands, 1.2);
+	play(foot, 1.5);
+	want(@"a moped with its engine on stands still: Driving stays", k.layout == 1);
+	hold(0, 255);
+	play(gas, .4);
+	hold(0, 0);
+	play(foot, .5);
+	want(@"it drove and stopped: still Driving", k.layout == 1);
+	triangle();
+	play(foot, .5);
+	want(@"off the standing moped: On Foot, though the triggers did not change", k.layout == 0);
+	play(car, .4);
+	hold(0, 255);
+	play(foot, 1.2);
+	BOOL kept = k.layout == 1;
+	play(foot, 1.2);
+	hold(0, 0);
+	want(@"thrown off: On Foot after two seconds of gas that change nothing", kept && k.layout == 0);
+	play(car, .4);
+	play(gun, .4);
+	want(@"thrown off with a gun in hand: On Foot at once", k.layout == 0);
+	play(car, .4);
+	play(foot, .4);
+	k.captured = YES;
+	[k press:17 down:YES];
+	[k press:17 down:NO];
+	k.captured = NO;
+	play(foot, .4);
+	BOOL t = k.layout == 0;
+	play(car, .4);
+	want(@"thrown off, T, and the next car", t && k.layout == 1);
+	triangle();
+	play(foot, .4);
+	play(car, .4);
+	[pad endSession];
+	play(fx(0x77, 0, 0x77, 0), .2);
+	want(@"the session ends in a car: On Foot for the next one", k.layout == 0);
+	[self toggleCarKeys:nil];
+	play(car, .4);
+	play(foot, .4);
+	play(car, .4);
+	want(@"switched off in the menu", k.layout == 0);
+	[self toggleCarKeys:nil];
+	triangle();
+	play(foot, .4);
+	[k choose:@"cyberpunk"];
+	play(car, .4);
+	want(@"only in the game that was measured", !k.tellsCar && k.layout == 0);
+	triangle();
+	play(foot, .4);
+	[k choose:@"gta6"];
+	_kb = NO;
 	want(@"haptics: left motor 0.75, right one silent", fabsf(hapticLevel(pcm, 30, 0) - 0.75f) < .01 && hapticLevel(pcm, 30, 1) == 0);
 	// 2. buttons, sticks, triggers
 	[pad attach:c];
@@ -1554,18 +1806,25 @@ int selfTestCommand(int argc, const char **argv) {
 				if (i == 120) {
 					now("connected first time");
 					[self miniReport:"window" png:name(@"-win.png")];
+					want(@"a tip, and the same delay", !self.hint.hidden && fabs(self.player.delay - 1) < .001);
 				}
 				if (i == 150) [self.hintYes performClick:nil];
 				if (i == 180) {
-					now("answered No Delay");
+					now("took the shorter delay");
 					menu();
 				}
-				if (i == 240) [self useDelay:@0.1];
-				if (i == 260) now("0.1 picked while playing");
+				if (i == 240) [self useDelay:@0.5];
+				if (i == 260) now("0.5 picked while playing");
 				if (i == 300) [pad detach:c];
-				if (i == 330) now("disconnected");
+				if (i == 330) {
+					now("disconnected");
+					want(@"the delay is the same without the controller", fabs(self.player.delay - 0.5) < .001);
+				}
 				if (i == 400) [pad attach:c];
-				if (i == 430) now("connected again");
+				if (i == 430) {
+					now("connected again");
+					want(@"and with it again, without another tip", fabs(self.player.delay - 0.5) < .001 && self.hint.hidden);
+				}
 				if (i == 460) [self togglePad:nil];
 				if (i == 480) now("turned off in the menu");
 				if (i == 500) [self togglePad:nil];
@@ -2021,9 +2280,7 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 			[self->_typeLog removeAllObjects];
 			self->_hintKind = 0;
 			self->_hintEnd = CACurrentMediaTime() + 60;
-			self.hintTitle.stringValue = @"The network is losing frames";
-			self.hintText.stringValue = @"A lower quality may help. The picture will reconnect.";
-			self.hint.hidden = NO;
+			[self show:@"The network is losing frames" text:@"The picture will reconnect." yes:@"Use 720p" no:@"Not Now"];
 			[self.win setFrame:NSMakeRect(0, 0, self.win.minSize.width, self.win.minSize.height) display:YES];
 			[self toast:@"Living Room"];
 			[self.win.contentView layoutSubtreeIfNeeded];
@@ -2648,6 +2905,7 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 	[self.player reset];
 	[self.player setHEVC:YES hdr:NO];
 	[self.player setChannels:2 rate:48000];
+	if ([net isEqual:@"late"]) self.player.delay = FIRST_DELAY;
 	double begin = CACurrentMediaTime();
 	__block BOOL was = NO;
 	__block int shown = 0;
@@ -2687,7 +2945,7 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 		int16_t pcm[960] = {0};
 		for (int i = 0; i < total; i++) {
 			double hold = i % 45 == 0 ? 0.03 + (i / 45 % 7) / 100.0 : 0;
-			if (late && i % 60 == 30) hold = 0.15;
+			if (late && i % 60 == 30) hold = 0.25;
 			if (live && i % 60 == 30) hold = 0.25;
 			due = MAX(due, i / FPS + hold);
 			double w = t0 + due - CACurrentMediaTime();

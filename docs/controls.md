@@ -31,13 +31,24 @@ game started by another account does not react to them.
 
 1. On the DualSense hold **Create** and **PS** until the light blinks fast. On the Mac open **System Settings → Bluetooth** and connect it.
 2. Press **Connect** in ConsoleShift. Connect the controller first: then the PS5 also sends vibration and adaptive triggers.
-3. If your delay is longer than 0.1 seconds, ConsoleShift asks **Play without the delay?** Choose **No Delay** there. Your usual delay comes back when
-   the controller is off.
+3. Choose a short delay, see [Delay while playing](#delay-while-playing).
 
 The controller plays while the ConsoleShift window is in front or the mini window is open. To give it back to the console, connect it to the PS5
 with a cable and press PS. Other controllers that macOS supports work too, without the DualSense effects.
 
 If macOS keeps the PS button for itself, press ⇧⌘H.
+
+## Delay while playing
+
+The shorter the delay, the sooner the game answers and the better it plays. But a short delay also leaves less time for frames that come late, so
+it needs a fast and steady network. If your delay is longer than 0.15 seconds when you start to play, a short line at the top offers
+0.15. It goes away by itself after 5 seconds.
+
+- Start with 0.15 seconds, the default. If the picture stutters, try 0.2 on the scale in the View menu. On a steady network try 0.1.
+- Connect the PS5 to the router with a cable, and the Mac too if you can. With Wi-Fi, use the 5 GHz network and stay close to the router.
+
+The delay is the same for watching and playing. If the network gets worse, a line at the top offers a longer delay or a lower quality. While you
+play, press ⌘↩ to accept it, or wait and it goes away. To switch these lines off, take the tick off **View → Connection Hints**.
 
 ## Keyboard and mouse
 
@@ -47,7 +58,8 @@ the picture to give the mouse to the game again. Press ⌘K once more to stop.
 Choose your game next to **Keyboard** on the first screen, or in **Keyboard → Game** (⌘1 to ⌘9) while you play. The controller and the settings
 of the game stay as they are: ConsoleShift puts the keys of the PC version on the default PS5 buttons of the same actions.
 
-**GTA VI** is chosen at the start. Its keys are those of GTA V on a computer. **T** switches between the two layouts:
+**GTA VI** is chosen at the start. Its keys are those of GTA V on a computer. There are two layouts: On Foot and
+Driving. In a car ConsoleShift switches to Driving by itself, and the corner shows which one is on. **T** switches them by hand:
 
 | | On Foot | Driving |
 |---|---|---|
@@ -73,6 +85,13 @@ of the game stay as they are: ConsoleShift puts the keys of the PC version on th
 | B | Create | The same |
 | Return, Backspace | ✕ and ○ in menus | ✕ in menus |
 | **T** | **Switch to Driving** | **Switch to On Foot** |
+
+ConsoleShift knows that you are in a car by the resistance that GTA VI gives to the triggers of the controller. You do not need a controller for
+this. It worked in a car, on a jet ski, on a scooter and on a moped on one PS5, other vehicles may not be noticed. A moped whose engine is already
+running gives no sign until it gets gas. If W does not move it, press **T**: your choice stays until you get in or out again.
+
+The keys go back to On Foot when you get out with **F**. If you were thrown off, hold **W** for two seconds or press **T**. To switch by hand
+only, take the tick off **Keyboard → Driving Keys in a Car**. In the other games with two layouts use **T**.
 
 ### Ready-made profiles
 
@@ -132,8 +151,9 @@ The keys become a new profile, so nothing your friend has is replaced. Both of y
 
 ### If aiming feels wrong
 
-- Change the mouse speed while playing: ⌘= and ⌘-.
-- If the game ignores small mouse movements, raise **Smallest move** in the same window.
+- Change the mouse speed while playing: ⌘= and ⌘-. It starts at 100% and goes up to 1000%. A trackpad may need more than a mouse.
+- If the game ignores small mouse movements, raise **Smallest move** in the same window, but only until the game reacts. At 100% every movement
+  turns the camera at full speed, and exact aiming is impossible.
 - In the game raise the camera sensitivity and lower the stick dead zone, if it has these settings.
 
 For the PS5 this is an ordinary controller, so the camera turns no faster than with a stick and aiming is not as exact as on a computer.

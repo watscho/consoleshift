@@ -42,6 +42,7 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Resolution, frame rate, bitrate | `src/Console/Quality.m` |
 | Controller, vibration, triggers | `src/Input/Gamepad.m`, `src/App/App+Controller.m` |
 | Keyboard and mouse | `src/Input/Keys.m`, `src/App/App+Keyboard.m` |
+| Driving keys in a car | `carSign` and `weigh` in `src/Input/Gamepad.m`, `car:` in `src/App/App+Keyboard.m` |
 | Typing on the PS5 | `src/App/App+Typing.m` |
 | Microphone, voice chat | `src/Input/Mic.m`, `src/App/App+Mic.m` |
 | Ready-made keys for games | `src/Input/Games.m` |

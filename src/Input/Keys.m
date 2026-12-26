@@ -347,8 +347,8 @@ static int at(Map *m, NSString *a, int i) {
 		id v = self->_all[p][k] ?: [u objectForKey:common];
 		return [v isKindOfClass:NSNumber.class] ? v : nil;
 	};
-	_speed = MIN(MAX([own(@"speed", @"mouseSpeed") ?: @1 doubleValue], 0.2), 4);
-	_dead = MIN(MAX([own(@"dead", @"mouseDead") ?: @0.12 doubleValue], 0), 0.4);
+	_speed = MIN(MAX([own(@"speed", @"mouseSpeed") ?: @SPEED doubleValue], SLOWEST), FASTEST);
+	_dead = MIN(MAX([own(@"dead", @"mouseDead") ?: @DEAD doubleValue], 0), 1);
 	_invert = [own(@"invert", @"mouseInvert") boolValue];
 }
 - (void)keep:(id)v as:(NSString *)k {
@@ -362,12 +362,12 @@ static int at(Map *m, NSString *a, int i) {
 	[u setObject:_profile forKey:@"profile"];
 }
 - (void)setSpeed:(double)v {
-	_speed = MIN(MAX(v, 0.2), 4);
+	_speed = MIN(MAX(v, SLOWEST), FASTEST);
 	[self keep:@(_speed) as:@"speed"];
 }
 - (void)setDead:(double)v {
-	_dead = v;
-	[self keep:@(v) as:@"dead"];
+	_dead = MIN(MAX(v, 0), 1);
+	[self keep:@(_dead) as:@"dead"];
 }
 - (void)setInvert:(BOOL)v {
 	_invert = v;
@@ -399,6 +399,9 @@ static int at(Map *m, NSString *a, int i) {
 	if (l < 0 || l >= (int)_map.count) return;
 	_layout = l;
 	[self update];
+}
+- (BOOL)tellsCar {
+	return [self game]->car && _map.count > 1;
 }
 - (NSString *)title {
 	NSString *n = [self nameOf:_profile];

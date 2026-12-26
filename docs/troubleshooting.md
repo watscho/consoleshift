@@ -35,7 +35,8 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 | The picture works, but the game ignores the keyboard or the controller | Look at the account you connected with. It has to be the one the game is running under: press ⌘L and choose it in the list |
 | Keys do nothing | Press ⌘K while watching. The cursor has to disappear |
 | No text field when the PS5 opens its keyboard | Check that Keyboard → Type Text on the PS5 has a tick, then connect again. Some games draw a keyboard of their own, there use the controller |
-| The game reacts late | Turn on **Controller → No Delay While Playing** |
+| The car does not drive with W | Press **T**: the corner has to say **Driving**. If W shoots on foot, press **T** again |
+| The game reacts late | Choose a shorter delay in the View menu, see [Delay while playing](controls.md#delay-while-playing) |
 | Friends don't hear you | The microphone over the picture has to be blue: press ⌘T. Check the input in System Settings → Sound, and on the PS5 that you joined the chat and are not muted there |
 | Friends hear you too quietly | With the microphone on, open Settings → Sound → Microphone → Adjust Microphone Level on the PS5 and move the slider to the right |
 | "The microphone is not allowed" | Turn on ConsoleShift in System Settings → Privacy & Security → Microphone, then press ⌘T again |

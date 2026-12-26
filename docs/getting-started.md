@@ -41,7 +41,7 @@ console, the PS5 may refuse: choose that account in the list, or switch on the P
 choose the account that the game is running under.
 
 - **Quality:** start with 1080p. Choose HDR if your Mac's screen supports it, or 720p for weak Wi-Fi.
-- **Delay:** 0.1 seconds suits both playing and watching. If the picture stutters, choose more: 1 second hides nearly all Wi-Fi glitches.
+- **Delay:** 0.15 seconds suits both playing and watching. If the picture stutters, choose more: 1 second hides nearly all Wi-Fi glitches.
   The scale next to the list sets any other delay from 0.05 to 3 seconds. It is also in the View menu as **Custom** and works while you watch.
 - **Sharper Picture** (⌘E, in the View menu): letters and edges look clearer when the window is larger than the PS5's 1080p. It is not 4K:
   details that the PS5 did not send cannot appear. It takes some work from the Mac's graphics processor, so on battery you may prefer it off.

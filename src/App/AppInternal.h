@@ -53,6 +53,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	int _tries;
 	double _lastEnd;   // when our previous session ended
 	BOOL _asDualSense; // connect as a DualSense, for its trigger effects and vibration
+	BOOL _carGame;     // the same for a game with keys for driving: the log shows what the PS5 sends in a car, see -[Gamepad tell:]
 	double _usual;     // default delay
 	double _slid;      // where the delay scale was left
 	// console status, turning on and rest mode
@@ -89,7 +90,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	Totals _sums[SUMS]; // the last seconds, one entry each
 	int _sumsN;
 	int _hintKind, _hintPic;
-	BOOL _hintMuted;
+	BOOL _hintMuted, _tipSeen;
 	// self-tests only
 	NSString *_testShot;
 	NSArray<NSURL *> *_toOpen; // files that started the app
@@ -113,7 +114,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)syncQuality;
 @end
 
-// App+Delay.m: how far the picture is behind the console, with a separate delay for playing
+// App+Delay.m: how far the picture is behind the console
 @interface App (Delay)
 - (void)fillDelays:(NSMenu *)m;
 - (DelayScale *)makeScale:(double)width;
@@ -121,9 +122,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)syncDelay;
 - (void)pickDelay:(NSMenuItem *)i;
 - (void)useDelay:(NSNumber *)d;
-- (BOOL)noDelay;
 - (void)applyDelay;
-- (void)offerNoDelay;
 @end
 
 // App+Panel.m: sound and buttons over the picture
@@ -160,7 +159,6 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)padCame:(BOOL)came;
 - (void)togglePad:(id)x;
 - (void)togglePadFx:(id)x;
-- (void)togglePadDelay:(id)x;
 - (void)tapPS:(id)x;
 - (void)padInfo:(id)x;
 @end
@@ -168,6 +166,9 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 // App+Keyboard.m: playing with the keyboard and mouse: capturing and releasing the cursor
 @interface App (Keyboard)
 - (void)toggleKeys:(id)x;
+- (void)tellLayout;
+- (void)car:(BOOL)in;
+- (void)toggleCarKeys:(id)x;
 - (void)stopKeys;
 - (void)grabMouse;
 - (void)freeMouse;
@@ -211,6 +212,10 @@ void closeVoice(void); // before gSession is gone
 - (void)buildHintIn:(NSView *)c;
 - (void)net:(NetWin)w;
 - (void)noteLost:(BOOL)lost late:(BOOL)late need:(double)need;
+- (void)show:(NSString *)title text:(NSString *)text yes:(NSString *)yes no:(NSString *)no;
+- (void)placeHint;
+- (void)showTip;
+- (void)endTip;
 - (void)takeHint:(id)x;
 - (void)dropHint:(id)x;
 - (void)forgetNet;

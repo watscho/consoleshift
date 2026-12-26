@@ -15,7 +15,7 @@ The app itself carries this page and all licence texts in `ConsoleShift.app/Cont
 | [Opus](https://opus-codec.org) | 1, from Homebrew | BSD 3-Clause | Decodes the sound, packs the voice | No |
 
 The first four are in this repository, in `third_party/`. OpenSSL and Opus are installed by `make setup` and built into the app, so their
-version is the one Homebrew had on the day of the build. Version 0.10.0 was tested with OpenSSL 3.6.3 and Opus 1.6.1.
+version is the one Homebrew had on the day of the build. Version 0.11.0 was tested with OpenSSL 3.6.3 and Opus 1.6.1.
 
 Everything else the app uses is part of macOS: AppKit, AVFoundation, GameController, CoreHaptics, WebKit and other Apple frameworks. The icons
 on the buttons are Apple's SF Symbols, which macOS draws. They are not in this repository.

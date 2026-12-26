@@ -482,13 +482,13 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		for (NSView *b in v.views)
 			if ([b isKindOfClass:NSButton.class]) ((NSButton *)b).refusesFirstResponder = YES; // Space and Return are keys to choose here
 	}
-	_speed = [NSSlider sliderWithValue:1 minValue:0.2 maxValue:4 target:self action:@selector(slide:)];
-	_dead = [NSSlider sliderWithValue:0.12 minValue:0 maxValue:0.4 target:self action:@selector(slide:)];
+	_speed = [NSSlider sliderWithValue:log(SPEED) minValue:log(SLOWEST) maxValue:log(FASTEST) target:self action:@selector(slide:)];
+	_dead = [NSSlider sliderWithValue:DEAD minValue:0 maxValue:1 target:self action:@selector(slide:)];
 	_dead.toolTip = @"Raise it if small mouse moves do nothing in the game";
 	for (NSSlider *s in @[ _speed, _dead ]) [s.widthAnchor constraintEqualToConstant:120].active = YES;
 	_speedT = [self text:@""];
 	_deadT = [self text:@""];
-	for (NSTextField *t in @[ _speedT, _deadT ]) [t.widthAnchor constraintEqualToConstant:38].active = YES;
+	for (NSTextField *t in @[ _speedT, _deadT ]) [t.widthAnchor constraintEqualToConstant:t == _speedT ? 44 : 38].active = YES;
 	_inv = [NSButton checkboxWithTitle:@"Invert up and down" target:self action:@selector(slide:)];
 	NSStackView *m = [NSStackView stackViewWithViews:@[
 		[NSTextField labelWithString:@"Mouse speed"], _speed, _speedT, [NSTextField labelWithString:@"Smallest move"], _dead, _deadT, _inv,
@@ -572,7 +572,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		              : a >= 0 || b >= 0 ? [@"Keep " stringByAppendingString:[Keys nameOf:a >= 0 ? a : b]]
 		                                 : @"Skip";
 	}
-	_speed.doubleValue = _k.speed;
+	_speed.doubleValue = log(_k.speed); // by its logarithm, or everything below 200% would be in the first tenth of the slider
 	_dead.doubleValue = _k.dead;
 	_inv.state = _k.invert;
 	_speedT.stringValue = [NSString stringWithFormat:@"%.0f%%", _k.speed * 100];
@@ -761,8 +761,8 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	if (_wait >= 0) [self take:-1];
 }
 - (void)slide:(id)x {
-	_k.speed = _speed.doubleValue;
-	_k.dead = _dead.doubleValue;
+	if (x == _speed) _k.speed = round(exp(_speed.doubleValue) * 100) / 100;
+	if (x == _dead) _k.dead = round(_dead.doubleValue * 100) / 100;
 	_k.invert = _inv.state;
 	[self fill];
 }

@@ -11,11 +11,12 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
 
 - **Picture:** up to 1080p HDR at 60 frames per second. The PS5 does not stream 4K to it, [here is why](docs/architecture.md#what-we-learned-about-the-ps5).
 - **Sharper picture:** clearer letters and edges when 1080p is enlarged to the size of your screen.
-- **Delay of your choice:** 0.1 seconds to start with, or anything from none to 3 seconds, which hides Wi-Fi glitches.
+- **Delay of your choice:** 0.15 seconds to start with, or anything from none to 3 seconds, which hides Wi-Fi glitches.
 - **Controller:** a DualSense connected to the Mac works with its sticks, touchpad, motion, vibration and adaptive triggers.
   Other controllers that macOS supports work too, without the DualSense effects.
 - **Keyboard and mouse:** ready-made keys for GTA, Red Dead Redemption 2, Cyberpunk 2077, Elden Ring and other games. Change any of them
-  on a drawing of the controller, make your own profile, or save one to a file for a friend.
+  on a drawing of the controller, make your own profile, or save one to a file for a friend. In GTA VI the keys change to driving by
+  themselves when you get into a car.
 - **Typing:** when the PS5 asks for text, type it on the Mac.
 - **Voice chat:** talk with the Mac's microphone. One button turns it on and off. The PS5 hears the voice, but a chat with other people has
   not been tried yet.

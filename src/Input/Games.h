@@ -4,6 +4,7 @@ typedef struct {
 	struct {
 		const char *name, *keys;
 	} layout[2]; // the second one is optional, T switches between them
+	int car;     // 1: the game tells through the triggers when the player drives, see carSign
 } Game;
 
 extern const Game GAMES[]; // the first one is the default

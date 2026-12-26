@@ -1,11 +1,12 @@
-// How far the picture is behind the console, with a separate delay for playing
+// How far the picture is behind the console
 #import "AppInternal.h"
 
 // how far picture and sound are behind the console: the more, the less Wi-Fi glitches show
 NSArray<NSArray *> *delays(void) {
 	return @[
 		@[ @0, @"None", @"Shows frames as they arrive, stutters on Wi-Fi" ],
-		@[ @0.1, @"0.1 seconds (default)", @"Almost live, may stutter on weak Wi-Fi" ],
+		@[ @0.1, @"0.1 seconds", @"Almost live, may stutter on Wi-Fi" ],
+		@[ @FIRST_DELAY, @"0.15 seconds (default)", @"Good for playing, hides short Wi-Fi glitches" ],
 		@[ @0.3, @"0.3 seconds", @"Hides most Wi-Fi glitches" ], @[ @1, @"1 second", @"Hides nearly all Wi-Fi glitches" ],
 		@[ @2, @"2 seconds", @"For weak Wi-Fi" ], @[ @3, @"3 seconds", @"Smoothest, but furthest behind" ]
 	];
@@ -88,40 +89,20 @@ static double placeOf(double seconds) { return sqrt(MAX(seconds - SHORTEST, 0) /
 	[self useDelay:i.representedObject];
 }
 
-- (void)useDelay:(NSNumber *)d { // while playing, the separate play delay changes and the usual one stays as it was
+- (void)useDelay:(NSNumber *)d {
 	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(slid:) object:nil]; // the last choice wins
-	[NSUserDefaults.standardUserDefaults setObject:d forKey:[self noDelay] ? @"playDelay" : @"delay"];
+	[NSUserDefaults.standardUserDefaults setObject:d forKey:@"delay"];
 	[self applyDelay];
 	[self forgetNet];
 	LogLine(@"delay %@ s", d);
 }
 
-- (BOOL)noDelay {
-	return [self playing] && [NSUserDefaults.standardUserDefaults boolForKey:@"padlive"];
-}
-
-- (void)applyDelay {
+- (void)applyDelay { // the same for watching and playing: it changes only when the user changes it
 	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
 	double d = [u objectForKey:@"delay"] ? [u doubleForKey:@"delay"] : _usual;
-	if ([self noDelay]) d = [u doubleForKey:@"playDelay"];
 	d = MIN(MAX(d, 0), 3);
 	if (fabs(d - self.player.delay) > 0.001) self.player.delay = d;
 	[self syncDelay];
-}
-
-- (void)offerNoDelay { // asked once, then the answer lives in the Controller menu
-	if (![self playing] || !self.player.lastVideo || self.player.delay < 0.11 || !self.hint.hidden || !self.typing.hidden ||
-	    [NSUserDefaults.standardUserDefaults objectForKey:@"padlive"])
-		return;
-	_hintKind = 3;
-	_hintEnd = CACurrentMediaTime() + 60;
-	self.hintTitle.stringValue = @"Play without the delay?";
-	self.hintText.stringValue = @"It comes back when you stop playing.";
-	self.hintYes.title = @"No Delay";
-	self.hintYes.hidden = NO;
-	self.hintNo.title = [@"Keep " stringByAppendingString:delayName(self.player.delay).capitalizedString];
-	self.hint.hidden = NO;
-	LogLine(@"offered playing without the delay");
 }
 
 @end

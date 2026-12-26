@@ -60,7 +60,7 @@
 	nu.subtitle = @"Frames, speed and losses in the corner of the picture";
 	NSMenuItem *hi = [v addItemWithTitle:@"Connection Hints" action:@selector(toggleHints:) keyEquivalent:@""];
 	hi.target = self;
-	hi.subtitle = @"Suggest a fix when frames get lost or come late";
+	hi.subtitle = @"Advice when you start to play, and when frames get lost or come late";
 	NSMenu *cp = add(@"Capture");
 	[cp addItemWithTitle:@"Take Screenshot" action:@selector(screenshot:) keyEquivalent:@"s"].target = self;
 	[cp addItemWithTitle:@"Start Recording" action:@selector(toggleRecording:) keyEquivalent:@"r"].target = self;
@@ -87,9 +87,6 @@
 	[gp addItem:NSMenuItem.separatorItem];
 	[gp addItemWithTitle:@"Play with the Controller" action:@selector(togglePad:) keyEquivalent:@""].target = self;
 	[gp addItemWithTitle:@"Vibration and Adaptive Triggers" action:@selector(togglePadFx:) keyEquivalent:@""].target = self;
-	NSMenuItem *nd = [gp addItemWithTitle:@"No Delay While Playing" action:@selector(togglePadDelay:) keyEquivalent:@""];
-	nd.target = self;
-	nd.subtitle = @"The usual delay comes back without the controller";
 	[gp addItem:NSMenuItem.separatorItem];
 	NSMenuItem *ps = [gp addItemWithTitle:@"Press the PS Button" action:@selector(tapPS:) keyEquivalent:@"h"];
 	ps.target = self;
@@ -101,6 +98,9 @@
 	self.gameMenu = [NSMenu new];
 	[kb addItemWithTitle:@"Game" action:nil keyEquivalent:@""].submenu = self.gameMenu;
 	[kb addItemWithTitle:@"Keyboard and Mouse Settings…" action:@selector(editKeys:) keyEquivalent:@","].target = self;
+	NSMenuItem *ck = [kb addItemWithTitle:@"Driving Keys in a Car" action:@selector(toggleCarKeys:) keyEquivalent:@""];
+	ck.target = self;
+	ck.subtitle = @"Switches the layout by itself in GTA VI";
 	[kb addItem:NSMenuItem.separatorItem];
 	NSMenuItem *ty = [kb addItemWithTitle:@"Type Text on the PS5" action:@selector(toggleTyping:) keyEquivalent:@""];
 	ty.target = self;
@@ -163,9 +163,12 @@
 		i.state = _kb;
 		return _kb || [self canCapture];
 	}
+	if (i.action == @selector(toggleCarKeys:)) {
+		i.state = self.keys.tellsCar && [NSUserDefaults.standardUserDefaults boolForKey:@"carkeys"];
+		return self.keys.tellsCar;
+	}
 	if (i.action == @selector(togglePad:)) i.state = self.pad.on;
 	if (i.action == @selector(togglePadFx:)) i.state = self.pad.feedback;
-	if (i.action == @selector(togglePadDelay:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"padlive"];
 	if (i.action == @selector(tapPS:)) return [self canCapture];
 	if (i.action == @selector(toggleNumbers:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"numbers"];
 	if (i.action == @selector(toggleHints:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"hints"];

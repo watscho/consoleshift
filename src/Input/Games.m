@@ -12,7 +12,8 @@ const Game GAMES[] = {
      "GTA VI",
      {{"On Foot",
        WASD WALK AIM "l3 LeftShift, x Space Return, o LeftControl Backspace, sq R, tr F E, l1 Tab, r1 Q, r3 C, du ↑ MiddleClick"},
-      {"Driving", WHEEL "x Space Return, r1 LeftClick RightClick, o H X, sq R, tr F, l1 Tab, l3 E, r3 C, dl Q ←, du ↑ MiddleClick"}}},
+      {"Driving", WHEEL "x Space Return, r1 LeftClick RightClick, o H X, sq R, tr F, l1 Tab, l3 E, r3 C, dl Q ←, du ↑ MiddleClick"}},
+     1},
     {"gta5",
      "GTA V",
      {{"On Foot", WASD WALK AIM "x LeftShift Return, sq Space, o R Backspace, tr F, l1 Tab, r1 Q, l3 LeftControl X, r3 C, dr E →, "

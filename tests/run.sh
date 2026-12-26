@@ -44,6 +44,7 @@ start share      45 'share done'                     --sharetest "$CLIPS/count.h
 start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h265" "$OUT/share-hdr.png" hdr
 start icon       90 'icon done'                      --icontest "$OUT/icon.png"
 start hint-loss  50 'shown: '                        --hinttest "$CLIPS/count.h265" loss yes "$OUT/hint-loss.png"
+start hint-late  50 'hidden, delay 1.0'              --hinttest "$CLIPS/count.h265" late yes "$OUT/hint-late.png"
 start hint-clean 50 'end: shown 0'                   --hinttest "$CLIPS/count.h265" clean - "$OUT/hint-clean.png"
 wait # the next one counts every frame on screen, so it needs the computer for itself
 start sharp      45 'sharp done'                     --sharptest "$CLIPS/count.h265" "$OUT/sharp.png"

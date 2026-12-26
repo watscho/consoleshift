@@ -96,5 +96,14 @@ Measured on one PS5 on 2026-12-25 with this app. Another model or system version
   else is connected.
 - **It hides its own keyboard while the Mac has a text field.** Turning the request down (`chiaki_session_keyboard_reject`) does not cancel
   anything: the console shows its keyboard with the text typed so far. Tried in the search of the home screen on 2026-12-26.
+- **GTA VI tells through the triggers that the player drives.** On foot both are free (effect 0x05). In a vehicle that stands or starts, both
+  have a light resistance all the way (0x21, `ff03` and zeros). Under way the gas has it in zone 7 alone, the brake at least in zones 7 to 9 or
+  not at all, and the gas can be free for a moment. Seen on 2026-12-26 in a car, on a jet ski, on a scooter and on a moped. A gun on foot is
+  different: the gas trigger has the weapon effect (0x25), seen twice. Not known yet: other vehicles and other weapons. See `carSign`.
+- **Free triggers do not mean on foot.** A moped that stands with its engine on has them too, until it gets gas. So `weigh` in `Gamepad.m` takes
+  the player for out only after △, with a gun in hand, or if two seconds of gas change nothing. Getting on a moped that is already running
+  gives no sign at all, there the user has to press T. Vibration does not tell the two apart.
+- For this a game with two layouts is started as a DualSense session even without a controller. The log keeps the trigger effects, the strength
+  of the vibration, and at every change how long ago △ was pressed and how long gas and brake were held.
 - **It decides on DualSense effects at the start.** They come only if the session began as a DualSense session. That is why the controller should be
   connected first.

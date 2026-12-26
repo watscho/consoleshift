@@ -85,7 +85,7 @@
 		return;
 	}
 	[self freeMouse];
-	self.typeTop.constant = self.hint.hidden ? 60 : NSHeight(self.hint.frame) + 28;
+	self.typeTop.constant = self.hint.hidden ? 60 : MAX(60, self.hintTop.constant + NSHeight(self.hint.frame) + 8);
 	if (was && self.typeField.currentEditor) return;
 	[self.win makeFirstResponder:self.typeField];
 	NSTextView *ed = (id)self.typeField.currentEditor;

@@ -60,6 +60,21 @@ TriggerFx triggerFx(uint8_t type, const uint8_t *b, float k) {
 	return f;
 }
 
+// Seen in GTA VI on 2026-12-26, in a car, on a jet ski, a scooter and a moped. Sitting still: a light resistance (0x21) all the way on both
+// triggers. Under way: the gas has it in zone 7 alone, the brake at least in its last three zones or not at all. On foot both are free, and
+// so they are on a moped that stands with its engine on. A gun on foot has its own effect (0x25) on the right. Anything else changes
+// nothing.
+int carSign(const ChiakiTriggerEffectsEvent *e) {
+	static const uint8_t LIGHT[6] = {0xff, 0x03};
+	int l = e->left[0] | e->left[1] << 8, r = e->right[0] | e->right[1] << 8;
+	BOOL lFree = e->type_left == 0x05 || !e->type_left, rFree = e->type_right == 0x05 || !e->type_right;
+	if (lFree && rFree) return 0;
+	if (e->type_right == 0x25) return 2;
+	if (e->type_right != 0x21) return -1;
+	if (r == 0x80 && (lFree || (e->type_left == 0x21 && (l & 0x380) == 0x380))) return 1;
+	return e->type_left == 0x21 && !memcmp(e->left, LIGHT, 6) && !memcmp(e->right, LIGHT, 6) ? 1 : -1;
+}
+
 float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	double sum = 0;
 	for (size_t i = 0; i < frames; i++) sum += abs(pcm[i * 2 + side]);
@@ -86,6 +101,14 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	int _accN;
 	double _hapT;
 	TriggerFx _fx[2];
+	uint8_t _told[22], _tell[22]; // trigger effects of the last line in the log, and the latest ones
+	BOOL _tellLater, _car;
+	int _carNext, _carGen; // what the triggers say now, waiting to be sure
+	BOOL _tri, _gas, _brake;
+	double _triT, _gasT, _brakeT, _inT; // when △ was pressed last, since when gas and brake are held, when the player got in
+	double _toldT, _feltT;
+	float _felt[2], _most;
+	int _feltN;
 }
 @synthesize current = _current;
 
@@ -95,6 +118,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	_fq = dispatch_queue_create("pad.fx", DISPATCH_QUEUE_SERIAL);
 	_on = _feedback = YES;
 	_scale = _trigScale = 1;
+	_carNext = -1;
 	chiaki_controller_state_set_idle(&_keys);
 	[self clear];
 	return self;
@@ -270,6 +294,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	chiaki_controller_state_or(&s, &pad, &_keys);
 	s.touch_id_next = pad.touch_id_next;
 	s.buttons |= _extra;
+	[self notice:&s];
 	if (!_live || (_any && chiaki_controller_state_equals(&s, &_sent))) return;
 	_sent = s;
 	_any = YES;
@@ -320,6 +345,10 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	dispatch_async(_fq, ^{
 		memset(self->_fx, 0, sizeof self->_fx);
 		self->_scale = self->_trigScale = 1;
+		self->_carGen++;
+		self->_carNext = -1;
+		self->_triT = 0;
+		[self setCar:NO];
 	});
 }
 - (void)setKeys:(ChiakiControllerState)k {
@@ -346,6 +375,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	switch (e->type) {
 		case CHIAKI_EVENT_RUMBLE: {
 			dispatch_async(_fq, ^{
+				[self feel:x.rumble.left / 255.f and:x.rumble.right / 255.f];
 				[self level:x.rumble.left / 255.f side:0];
 				[self level:x.rumble.right / 255.f side:1];
 			});
@@ -353,6 +383,8 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		}
 		case CHIAKI_EVENT_TRIGGER_EFFECTS: {
 			dispatch_async(_fq, ^{
+				[self tell:x];
+				[self drive:carSign(&x.trigger_effects)];
 				self->_fx[0] = triggerFx(x.trigger_effects.type_left, x.trigger_effects.left, self->_trigScale);
 				self->_fx[1] = triggerFx(x.trigger_effects.type_right, x.trigger_effects.right, self->_trigScale);
 				[self triggers];
@@ -402,6 +434,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		self->_acc[0] += l;
 		self->_acc[1] += r;
 		if (++self->_accN < 3) return;
+		[self feel:self->_acc[0] / 3 and:self->_acc[1] / 3];
 		for (int i = 0; i < 2; i++) {
 			[self level:self->_acc[i] / self->_accN side:i];
 			self->_acc[i] = 0;
@@ -416,6 +449,99 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 				}
 			}); // the track stopped
 	});
+}
+// For the log: what the game does with the triggers, to learn how other vehicles and games tell that the player drives
+- (void)tell:(ChiakiEvent)x { // on _fq
+	_tell[0] = x.trigger_effects.type_left;
+	_tell[1] = x.trigger_effects.type_right;
+	memcpy(_tell + 2, x.trigger_effects.left, 10);
+	memcpy(_tell + 12, x.trigger_effects.right, 10);
+	if (!_tellLater) [self tellNow];
+}
+- (void)tellNow { // on _fq; at most five lines a second, but the last change always gets one
+	const uint8_t *b = _tell;
+	double now = CACurrentMediaTime(), left = _toldT + 0.2 - now;
+	if (!memcmp(b, _told, sizeof _told)) return;
+	if (left > 0) {
+		_tellLater = YES;
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, left * NSEC_PER_SEC), _fq, ^{
+			self->_tellLater = NO;
+			[self tellNow];
+		});
+		return;
+	}
+	memcpy(_told, b, sizeof _told);
+	_toldT = now;
+	NSMutableString *s = [NSMutableString stringWithFormat:@"triggers: left %02x", b[0]];
+	for (int i = 2; i < 12; i++) [s appendFormat:i == 2 ? @" %02x" : @"%02x", b[i]];
+	[s appendFormat:@", right %02x", b[1]];
+	for (int i = 12; i < 22; i++) [s appendFormat:i == 12 ? @" %02x" : @"%02x", b[i]];
+	if (self.log) self.log(s);
+}
+- (void)notice:(const ChiakiControllerState *)s { // on _q
+	BOOL tri = s->buttons & CHIAKI_CONTROLLER_BUTTON_PYRAMID, gas = s->r2_state > 127, brake = s->l2_state > 127;
+	BOOL out = tri && !_tri, step = gas != _gas, slow = brake != _brake;
+	_tri = tri;
+	_gas = gas;
+	_brake = brake;
+	if (!out && !step && !slow) return;
+	double now = CACurrentMediaTime();
+	dispatch_async(_fq, ^{
+		if (out) self->_triT = now;
+		if (step) self->_gasT = gas ? now : 0;
+		if (slow) self->_brakeT = brake ? now : 0;
+		if ((out || step) && self->_car && !self->_carNext) [self weigh];
+	});
+}
+- (void)drive:(int)sign { // on _fq
+	if (sign == _carNext) return;
+	_carNext = sign;
+	[self weigh];
+}
+// The triggers are free for a moment now and then, so every answer has to stay for a quarter of a second. Free triggers alone do not mean
+// that the player got out, a moped that stands has them too. They do after △, or if two seconds of gas change nothing.
+- (void)weigh { // on _fq
+	int g = ++_carGen, sign = _carNext;
+	double wait = 0.25;
+	if (sign < 0 || (sign == 1) == _car) return;
+	if (!sign && !(_triT > _inT && CACurrentMediaTime() - _triT < 5)) {
+		if (!_gasT) return;
+		wait = 2;
+	}
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, wait * NSEC_PER_SEC), _fq, ^{
+		if (self->_carGen == g) [self setCar:sign == 1];
+	});
+}
+- (void)setCar:(BOOL)in { // on _fq
+	if (_car == in) return;
+	_car = in;
+	double now = CACurrentMediaTime();
+	if (in) _inT = now;
+	NSString * (^ago)(double) = ^(double t) { return t ? [NSString stringWithFormat:@"%.1f s", now - t] : @"-"; };
+	if (self.log)
+		self.log([NSString stringWithFormat:@"%@: △ %@ ago, gas held %@, brake held %@", in ? @"got in" : @"got out", ago(_triT),
+		                                    ago(_gasT), ago(_brakeT)]);
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (self.onCar) self.onCar(in);
+	});
+}
+- (void)leaveCar {
+	dispatch_async(_fq, ^{
+		if (!self->_carNext) [self setCar:NO];
+	});
+}
+- (void)feel:(float)l and:(float)r { // on _fq
+	double now = CACurrentMediaTime();
+	_felt[0] += l;
+	_felt[1] += r;
+	_most = MAX(_most, MAX(l, r));
+	_feltN++;
+	if (now - _feltT < 3) return;
+	if (_most > 0 && self.log)
+		self.log(
+		    [NSString stringWithFormat:@"vibration: left %.3f, right %.3f, strongest %.2f", _felt[0] / _feltN, _felt[1] / _feltN, _most]);
+	_felt[0] = _felt[1] = _most = _feltN = 0;
+	_feltT = now;
 }
 - (void)level:(float)v side:(int)i { // on _fq
 	GCController *c = self.current;

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0
+
+- GTA VI: in a car the keys change to Driving by themselves, and back when you get out. ConsoleShift goes by the resistance the game gives to the
+  triggers of the controller. T still switches by hand, and Keyboard → Driving Keys in a Car turns this off
+- The delay is the same for watching and playing and changes only when you change it. **No Delay While Playing** is gone: it switched the delay off
+  whenever you played, and over Wi-Fi the picture could stutter
+- The delay starts at 0.15 seconds instead of 0.1: in a real game over Wi-Fi far fewer frames came late. A delay you have already chosen
+  stays
+- If the delay is longer than 0.15 seconds when you start to play, a short tip offers 0.15. It comes once per connection and goes by itself
+- Connection hints are one short line at the very top now and cover less of the game. While you play they go after about 10 seconds.
+  View → Connection Hints switches them off
+- Mouse speed goes up to 1000%, it was 400%, and Smallest move up to 100%, it was 40%
+
 ## 0.10.0
 
 - The app can be downloaded ready-made, as ConsoleShift.dmg on the Releases page. It is not signed with an Apple developer account, so macOS

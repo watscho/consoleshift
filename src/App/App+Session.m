@@ -74,6 +74,8 @@ NSString *refusal(uint32_t r, NSString *name) {
 	_typeBad = 0;
 	_hintMuted = NO;
 	_hintOff = 0;
+	_tipSeen = NO;
+	_carGame = self.keys.layouts.count > 1;
 	[self forgetNet];
 	[self.pairWin close];
 	NSDictionary *k = [acc copy];
@@ -239,7 +241,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 	                        .video_profile_auto_downgrade = true,
 	                        .packet_loss_max = 0.05,
 	                        .enable_idr_on_fec_failure = true,
-	                        .enable_dualsense = (self.pad.on && self.pad.isDualSense) || _asDualSense,
+	                        .enable_dualsense = (self.pad.on && self.pad.isDualSense) || _asDualSense || _carGame,
 	                        .enable_keyboard = [self canType] && _typeBad < 2};
 	memcpy(ci.regist_key, rk.bytes, 16);
 	memcpy(ci.morning, mo.bytes, 16);
@@ -290,7 +292,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 				first = now;
 				[self say:nil];
 				dispatch_async(dispatch_get_main_queue(), ^{
-					[self offerNoDelay];
+					[self showTip];
 					[self find:k[@"uid"]][@"last"] = NSDate.date;
 					saveAccounts(self.accounts);
 				});

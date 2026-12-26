@@ -96,7 +96,7 @@ static double clockNext(Clock *c, double arr, double step) {
 	[_sync addRenderer:_vr];
 	[_sync addRenderer:_ar];
 	_sync.delaysRateChangeUntilHasSufficientMediaData = NO;
-	_delay = 0.1;
+	_delay = FIRST_DELAY;
 	_sets = [NSMutableDictionary new];
 	_saving = dispatch_group_create();
 	self.recorded = -1;

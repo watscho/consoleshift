@@ -20,15 +20,14 @@
 	self.keyBtn.hidden = self.mini != nil;
 	self.keyBtn.contentTintColor = _kb ? NSColor.controlAccentColor : nil;
 	self.keyBtn.toolTip = _kb ? @"Stop playing with the keyboard and mouse (⌘K)" : @"Play with the keyboard and mouse (⌘K)";
-	[self applyDelay];
 }
 
 - (void)padCame:(BOOL)came {
 	[self syncPad];
-	if (_hintKind == 3) self.hint.hidden = YES;
+	if (!came) [self endTip];
 	if (![self canCapture]) return;
-	[self toast:!came ? @"Controller disconnected" : [self noDelay] ? @"Controller connected, no delay" : @"Controller connected"];
-	[self offerNoDelay];
+	[self toast:came ? @"Controller connected" : @"Controller disconnected"];
+	[self showTip];
 }
 
 - (void)togglePad:(id)x {
@@ -37,7 +36,7 @@
 	[self.pad refresh];
 	[self syncPad];
 	if ([self canCapture]) [self toast:self.pad.on ? @"Controller on" : @"Controller off"];
-	[self offerNoDelay];
+	[self showTip];
 	LogLine(@"controller input: %d", self.pad.on);
 }
 
@@ -45,12 +44,6 @@
 	self.pad.feedback = !self.pad.feedback;
 	[NSUserDefaults.standardUserDefaults setBool:self.pad.feedback forKey:@"padfx"];
 	[self.pad refresh];
-}
-
-- (void)togglePadDelay:(id)x {
-	[NSUserDefaults.standardUserDefaults setBool:![NSUserDefaults.standardUserDefaults boolForKey:@"padlive"] forKey:@"padlive"];
-	if (_hintKind == 3) self.hint.hidden = YES;
-	[self applyDelay];
 }
 
 - (void)tapPS:(id)x {

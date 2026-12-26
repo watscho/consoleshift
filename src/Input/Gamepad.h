@@ -9,12 +9,14 @@ typedef struct {
 	float start, end, force, freq, zone[10];
 } TriggerFx;
 TriggerFx triggerFx(uint8_t type, const uint8_t *b, float scale); // type and b[10] exactly as the PS5 sends them
+int carSign(const ChiakiTriggerEffectsEvent *e);                  // 1 in a car, 0 both free, 2 a gun, -1 cannot tell. Learned from GTA VI
 float hapticLevel(const int16_t *pcm, size_t frames, int side);   // vibration strength 0...1 from the haptics sound track
 
 @interface Gamepad : NSObject
 @property (atomic, copy) void (^send)(ChiakiControllerState *s); // state for the PS5, called only between beginSession and endSession
 @property (nonatomic, copy) void (^onChange)(BOOL came);         // a controller appeared or went away, main thread
 @property (nonatomic, copy) void (^log)(NSString *s);
+@property (nonatomic, copy) void (^onCar)(BOOL in); // the triggers say that the player got into a car, or out of it; main thread
 @property (atomic, readonly) GCController *current;
 @property (nonatomic, readonly) NSString *name; // "DualSense, 80%", nil if there is no controller
 @property (nonatomic, readonly) BOOL isDualSense;
@@ -28,6 +30,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side);   // vibration s
 - (void)refresh;                          // after changing on or feedback
 - (void)setKeys:(ChiakiControllerState)s; // what is pressed on the keyboard and mouse is added to the controller
 - (void)tap:(uint32_t)button;             // short press from the menu
+- (void)leaveCar;                         // the user says so with T, and the triggers do not object
 - (void)event:(ChiakiEvent *)e;           // vibration, triggers, light bar from the PS5
 - (void)haptics:(const uint8_t *)buf size:(size_t)n;
 @end

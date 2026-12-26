@@ -13,17 +13,39 @@
 	[self leaveMini];
 	_kb = YES;
 	[self syncPad];
-	LogLine(@"keyboard play: 1, mouse %.2f, dead zone %.2f", self.keys.speed, self.keys.dead);
-	[self offerNoDelay];
-	if (self.hint.hidden || _hintKind != 3) [self grabMouse]; // while the delay question is open, the mouse is needed to answer it
+	LogLine(@"keyboard play: 1, mouse %.2f, dead zone %.2f, layout: %@", self.keys.speed, self.keys.dead,
+	        self.keys.layouts[self.keys.layout]);
+	[self grabMouse];
+	[self showTip];
 }
 
 - (void)stopKeys {
 	if (!_kb) return;
 	_kb = NO;
+	[self endTip];
 	[self freeMouse];
 	[self syncPad];
 	LogLine(@"keyboard play: 0");
+}
+
+- (void)tellLayout {
+	Keys *k = self.keys;
+	int c = [k code:@"layout" slot:0 layout:k.layout];
+	[self toast:c < 0 ? k.title : [NSString stringWithFormat:@"%@ · %@ switches back", k.title, [Keys nameOf:c]]];
+}
+
+// Only getting in and out changes the layout, so what the user chooses with T in between stays
+- (void)car:(BOOL)in {
+	BOOL on = self.keys.tellsCar && [NSUserDefaults.standardUserDefaults boolForKey:@"carkeys"] && !self.keysEditor.window.visible;
+	LogLine(@"the triggers say: %@%@", in ? @"in a car" : @"on foot", on ? @"" : @", ignored");
+	if (!on || self.keys.layout == in) return;
+	self.keys.layout = in;
+	if (_kb && self.home.hidden) [self tellLayout];
+}
+
+- (void)toggleCarKeys:(id)x {
+	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
+	[u setBool:![u boolForKey:@"carkeys"] forKey:@"carkeys"];
 }
 
 - (void)grabMouse { // the cursor is hidden and stands still, its movement goes to the right stick

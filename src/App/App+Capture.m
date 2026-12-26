@@ -52,6 +52,7 @@
 	self.badgeText.stringValue = t;
 	self.badgeText.textColor = NSColor.labelColor;
 	self.badge.hidden = NO;
+	[self placeHint];
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (sec + 0.05) * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self showRec]; });
 }
 

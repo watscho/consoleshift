@@ -16,6 +16,8 @@ typedef struct {
 	int frames, lost, late;
 } Totals;
 
+#define FIRST_DELAY 0.15 // seconds, until the user chooses another
+
 @interface Player : NSObject
 @property (nonatomic) AVSampleBufferDisplayLayer *layer;
 
