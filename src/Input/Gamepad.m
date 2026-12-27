@@ -1,10 +1,14 @@
 #import "Gamepad.h"
+#import "Cable.h"
+#import "Devices.h"
 #import <CoreHaptics/CoreHaptics.h>
 #import <QuartzCore/QuartzCore.h>
 #include <chiaki/orientation.h>
 
 #define PAD_W 1920 // touchpad in PS5 points
 #define PAD_H 1080
+#define LEAST 0.05                   // seconds the signal waits at least: in a shorter time the network leaves holes in it
+static const uint8_t FREE[11] = {5}; // a trigger without an effect
 
 static uint32_t le32(const uint8_t *b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
 
@@ -82,6 +86,13 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	return v < 0.0015 ? 0 : MIN(v * 1.5, 1); // below this it is only noise
 }
 
+#ifdef CONSOLESHIFT_TESTS
+int gSenses;
+#endif
+
+@interface Gamepad ()
+@property (atomic) BOOL cable;
+@end
 @implementation Gamepad {
 	dispatch_queue_t _q, _fq; // input; vibration and triggers are separate so that their slow calls do not hold up the buttons
 	ChiakiControllerState _st, _sent, _keys;
@@ -110,8 +121,12 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	double _toldT, _feltT;
 	float _felt[2], _most;
 	int _feltN;
+	Cable *_cable;
+	uint8_t _raw[2][11]; // trigger effects as they came
+	BOOL _in;            // same as _live, but for the queue of the effects
+	int _wave, _looks;   // vibration that still waits belongs to an earlier wave: drop it. _looks: the same for `look:`, main thread
 }
-@synthesize current = _current;
+@synthesize current = _current, cable = _wired;
 
 - (instancetype)init {
 	self = [super init];
@@ -122,6 +137,14 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	_carNext = -1;
 	chiaki_controller_state_set_idle(&_keys);
 	[self clear];
+	memcpy(_raw[0], FREE, 11);
+	memcpy(_raw[1], FREE, 11);
+	__weak Gamepad *me = self;
+	_cable = [[Cable alloc] initOn:_fq];
+	_cable.log = ^(NSString *s) {
+		if (me.log) me.log(s);
+	};
+	_cable.onGone = ^{ dispatch_async(dispatch_get_main_queue(), ^{ [me plugged]; }); };
 	return self;
 }
 - (void)clear {
@@ -161,8 +184,9 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	float b = c.battery ? c.battery.batteryLevel : 0;
 	return b > 0 ? [NSString stringWithFormat:@"%@, %.0f%%", t, b * 100] : t;
 }
+static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:GCDualSenseGamepad.class]; }
 - (BOOL)isDualSense {
-	return [self.current.extendedGamepad isKindOfClass:GCDualSenseGamepad.class];
+	return isSense(self.current);
 }
 
 - (void)attach:(GCController *)c {
@@ -186,9 +210,10 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	});
 	dispatch_async(_fq, ^{
 		self->_noHaptics = NO;
-		if (self->_light) c.light.color = self->_light; // the PS5 does not know that the controller was away and sends nothing again
+		[self light]; // the PS5 does not know that the controller was away and sends nothing again
 		[self triggers];
 	});
+	[self plugged];
 	if (self.log)
 		self.log([NSString stringWithFormat:@"controller: %@ (%@), touchpad %d, motion %d, vibration %d", self.name, c.productCategory,
 		                                    [c.extendedGamepad respondsToSelector:@selector(touchpadPrimary)], c.motion != nil,
@@ -216,8 +241,48 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		if (x != c && x.extendedGamepad) next = x;
 	if (next)
 		[self attach:next];
-	else if (self.onChange)
-		self.onChange(NO);
+	else {
+		[self plugged];
+		if (self.onChange) self.onChange(NO);
+	}
+}
+
+// A cable is there as soon as its sound device is. Look again a few times: that, and the news that the battery is charging, take a moment
+- (void)plugged {
+	[self look:5 as:++_looks];
+}
+- (void)look:(int)more as:(int)n {
+	if (n != _looks) return; // something else was connected meanwhile
+	GCController *c = self.current;
+	int senses = 0;
+	for (GCController *x in GCController.controllers) senses += isSense(x);
+#ifdef CONSOLESHIFT_TESTS
+	if (gSenses) senses = gSenses;
+#endif
+	// one can lie there and charge while the user plays with another
+	BOOL mine = isSense(c) && (senses < 2 || !c.battery || c.battery.batteryState != GCDeviceBatteryStateDischarging);
+	dispatch_async(_fq, ^{
+		if ([self wire:mine] || !more || !self->_in || !padSound()) return;
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self look:more - 1 as:n]; });
+	});
+}
+- (BOOL)wire:(BOOL)mine { // on _fq
+	BOOL was = _cable.on;
+	mine &= _in && self.on && self.feedback;
+	if (was && !(mine && _cable.still)) [_cable close];
+	BOOL is = mine && [_cable open];
+	if (is == was) return is;
+	self.cable = is;
+	_wave++;
+	memset(_cable.say->rumble, 0, 2);
+	if (is) [self stopMotors:YES]; // while they run, macOS sends messages of its own
+	[self light];
+	[self triggers];
+	if (is)
+		dispatch_async(dispatch_get_main_queue(), ^{
+			if (self.onCable) self.onCable();
+		});
+	return is;
 }
 
 #pragma mark Input
@@ -336,6 +401,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		[self quiet:NO];
 	else
 		dispatch_async(_fq, ^{ [self triggers]; });
+	[self plugged]; // switched off, the controller belongs to macOS alone
 }
 - (void)beginSession {
 	dispatch_sync(_q, ^{
@@ -343,14 +409,22 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		self->_any = NO;
 		[self push];
 	});
+	dispatch_async(_fq, ^{ self->_in = YES; });
+	dispatch_async(dispatch_get_main_queue(), ^{ [self plugged]; });
 }
 - (void)endSession {
 	dispatch_sync(_q, ^{ self->_live = NO; });
 	[self quiet:NO];
 	dispatch_async(_fq, ^{
+		self->_in = NO;
 		memset(self->_fx, 0, sizeof self->_fx);
+		memcpy(self->_raw[0], FREE, 11);
+		memcpy(self->_raw[1], FREE, 11);
 		self->_light = nil;
 		self->_scale = self->_trigScale = 1;
+		self->_cable.say->lit = NO;
+		self->_cable.say->weaker = 0;
+		[self wire:NO];
 		self->_carGen++;
 		self->_carNext = -1;
 		self->_triT = 0;
@@ -382,8 +456,11 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		case CHIAKI_EVENT_RUMBLE: {
 			dispatch_async(_fq, ^{
 				[self feel:x.rumble.left / 255.f and:x.rumble.right / 255.f];
-				[self level:x.rumble.left / 255.f side:0];
-				[self level:x.rumble.right / 255.f side:1];
+				[self later:0
+				         do:^{
+					         [self level:x.rumble.left / 255.f side:0];
+					         [self level:x.rumble.right / 255.f side:1];
+				         }];
 			});
 			break;
 		}
@@ -391,6 +468,10 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 			dispatch_async(_fq, ^{
 				[self tell:x];
 				[self drive:carSign(&x.trigger_effects)];
+				self->_raw[0][0] = x.trigger_effects.type_left;
+				self->_raw[1][0] = x.trigger_effects.type_right;
+				memcpy(self->_raw[0] + 1, x.trigger_effects.left, 10);
+				memcpy(self->_raw[1] + 1, x.trigger_effects.right, 10);
 				self->_fx[0] = triggerFx(x.trigger_effects.type_left, x.trigger_effects.left, self->_trigScale);
 				self->_fx[1] = triggerFx(x.trigger_effects.type_right, x.trigger_effects.right, self->_trigScale);
 				[self triggers];
@@ -405,6 +486,9 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 					self->_scale = k;
 				else
 					self->_trigScale = k;
+				float t = self->_trigScale, h = self->_scale; // the numbers are the ones of chiaki-ng
+				self->_cable.say->weaker = (t < 0.5f ? 0x90 : t < 1 ? 0x60 : 0) | (h < 0.5f ? 3 : h < 1 ? 2 : 0);
+				if (self->_cable.on) [self triggers];
 			});
 			break;
 		}
@@ -413,7 +497,9 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 				self->_light = [[GCColor alloc] initWithRed:x.led_state[0] / 255.f
 				                                      green:x.led_state[1] / 255.f
 				                                       blue:x.led_state[2] / 255.f];
-				self.current.light.color = self->_light;
+				memcpy(self->_cable.say->light, x.led_state, 3);
+				self->_cable.say->lit = YES;
+				[self light];
 			});
 			break;
 		}
@@ -432,29 +518,44 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		default: break;
 	}
 }
-// PS5 games send vibration as sound: 3000 Hz, two channels, left and right motor. We take the loudness of every 30 ms.
+// What is felt belongs to a frame, so it waits as long as the picture does. `less`: how much of that has gone by already
+- (void)later:(double)less do:(dispatch_block_t)b { // on _fq
+	double wait = (self.behind ? self.behind() : 0) - less;
+	int wave = _wave;
+	if (wait <= 0)
+		b();
+	else
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, wait * NSEC_PER_SEC), _fq, ^{
+			if (wave == self->_wave) b();
+		});
+}
+// PS5 games send vibration as sound: 3000 Hz, two channels, left and right motor. Over a cable it goes to the controller as it is. Through
+// macOS a motor only knows how strong it is, so there we take the loudness of every 30 ms.
 - (void)haptics:(const uint8_t *)buf size:(size_t)n {
-	size_t fr = n / 4;
-	if (!fr) return;
-	float l = hapticLevel((const int16_t *)buf, fr, 0), r = hapticLevel((const int16_t *)buf, fr, 1);
+	double now = CACurrentMediaTime();
+	int pairs = (int)n / 4;
+	if (!pairs) return;
+	NSData *d = [NSData dataWithBytes:buf length:pairs * 4];
 	dispatch_async(_fq, ^{
-		self->_acc[0] += l;
-		self->_acc[1] += r;
+		if (self->_cable.on && self->_scale > 0)
+			[self->_cable feel:d.bytes pairs:pairs came:now delay:MAX(self.behind ? self.behind() : 0, LEAST)];
+		for (int i = 0; i < 2; i++) self->_acc[i] += hapticLevel(d.bytes, pairs, i);
 		if (++self->_accN < 3) return;
-		[self feel:self->_acc[0] / 3 and:self->_acc[1] / 3];
-		for (int i = 0; i < 2; i++) {
-			[self level:self->_acc[i] / self->_accN side:i];
-			self->_acc[i] = 0;
-		}
-		self->_accN = 0;
-		double t = self->_hapT = CACurrentMediaTime();
-		if (self->_run[0] || self->_run[1])
-			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), self->_fq, ^{
-				if (self->_hapT == t) {
-					[self level:0 side:0];
-					[self level:0 side:1];
-				}
-			}); // the track stopped
+		float l = self->_acc[0] / 3, r = self->_acc[1] / 3;
+		self->_acc[0] = self->_acc[1] = self->_accN = 0;
+		[self feel:l and:r];
+		if (!self->_cable.on) [self later:0.03 do:^{ [self levels:l and:r]; }];
+	});
+}
+- (void)levels:(float)l and:(float)r { // on _fq
+	[self level:l side:0];
+	[self level:r side:1];
+	double t = _hapT = CACurrentMediaTime();
+	if (!_run[0] && !_run[1]) return;
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), _fq, ^{
+		if (self->_hapT != t) return;
+		[self level:0 side:0]; // the track stopped
+		[self level:0 side:1];
 	});
 }
 // For the log: what the game does with the triggers, to learn how other vehicles and games tell that the player drives
@@ -550,9 +651,17 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	_felt[0] = _felt[1] = _most = _feltN = 0;
 	_feltT = now;
 }
-- (void)level:(float)v side:(int)i { // on _fq
+- (BOOL)may { // the controller is to do what the game says
+	return self.feedback && self.on && _front;
+}
+- (void)level:(float)v side:(int)i { // on _fq, always the left one first
 	GCController *c = self.current;
-	v = self.feedback && self.on && _front ? MIN(v * _scale, 1) : 0;
+	if (_cable.on) {
+		_cable.say->rumble[i] = self.may && _scale > 0 ? lroundf(v * 255) : 0;
+		if (i) [_cable tell];
+		return;
+	}
+	v = self.may ? MIN(v * _scale, 1) : 0;
 	if (v <= 0) {
 		if (_run[i]) {
 			[_play[i] stopAtTime:0 error:nil];
@@ -597,11 +706,24 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		self->_run[i] = NO;
 	});
 }
+- (void)light { // on _fq
+	if (_cable.on)
+		[_cable tell];
+	else if (_light)
+		self.current.light.color = _light;
+}
 - (void)triggers { // on _fq
+	BOOL ok = self.may;
+	memcpy(_cable.say->left, ok && _trigScale > 0 ? _raw[0] : FREE, 11);
+	memcpy(_cable.say->right, ok && _trigScale > 0 ? _raw[1] : FREE, 11);
+	_cable.awake = ok;
+	if (_cable.on) {
+		[_cable tell];
+		return;
+	}
 	GCExtendedGamepad *g = self.current.extendedGamepad;
 	if (![g isKindOfClass:GCDualSenseGamepad.class]) return;
 	GCDualSenseAdaptiveTrigger *t[2] = {((GCDualSenseGamepad *)g).leftTrigger, ((GCDualSenseGamepad *)g).rightTrigger};
-	BOOL ok = self.feedback && self.on && _front;
 	for (int i = 0; i < 2; i++) {
 		TriggerFx f = _fx[i];
 		GCDualSenseAdaptiveTriggerPositionalResistiveStrengths z;
@@ -617,17 +739,29 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 			[t[i] setModeVibrationWithAmplitudes:am frequency:f.freq];
 	}
 }
+- (void)stopMotors:(BOOL)forget { // on _fq
+	for (int i = 0; i < 2; i++) {
+		if (_run[i]) [_play[i] stopAtTime:0 error:nil];
+		_run[i] = NO;
+		if (!forget) continue;
+		[_eng[i] stopWithCompletionHandler:nil];
+		_eng[i] = nil;
+		_play[i] = nil;
+	}
+}
 - (void)quiet:(BOOL)forget { // release everything; forget: the controller is leaving, its motors are no longer ours
 	GCController *c = self.current;
 	dispatch_block_t b = ^{
-		for (int i = 0; i < 2; i++) {
-			if (self->_run[i]) [self->_play[i] stopAtTime:0 error:nil];
-			self->_run[i] = NO;
-			if (forget) {
-				[self->_eng[i] stopWithCompletionHandler:nil];
-				self->_eng[i] = nil;
-				self->_play[i] = nil;
-			}
+		self->_wave++;
+		[self stopMotors:forget];
+		Say *s = self->_cable.say;
+		memcpy(s->left, FREE, 11);
+		memcpy(s->right, FREE, 11);
+		memset(s->rumble, 0, 2);
+		self->_cable.awake = NO;
+		if (self->_cable.on) {
+			[self->_cable tell];
+			return;
 		}
 		GCExtendedGamepad *g = c.extendedGamepad;
 		if ([g isKindOfClass:GCDualSenseGamepad.class]) {
@@ -640,4 +774,11 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	else
 		dispatch_async(_fq, b);
 }
+#ifdef CONSOLESHIFT_TESTS
+- (NSArray<NSNumber *> *)cableState {
+	__block NSArray *a;
+	dispatch_sync(_fq, ^{ a = self->_cable.state; });
+	return a;
+}
+#endif
 @end

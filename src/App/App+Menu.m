@@ -186,7 +186,10 @@
 		return self.keys.tellsCar;
 	}
 	if (i.action == @selector(togglePad:)) i.state = self.pad.on;
-	if (i.action == @selector(togglePadFx:)) i.state = self.pad.feedback;
+	if (i.action == @selector(togglePadFx:)) {
+		i.state = self.pad.feedback;
+		i.subtitle = [self feelText];
+	}
 	if (i.action == @selector(tapPS:)) return [self canCapture];
 	if (i.action == @selector(toggleNumbers:))
 		i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"numbers"] &&

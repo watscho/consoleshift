@@ -39,6 +39,13 @@ with a cable and press PS. Other controllers that macOS supports work too, witho
 
 If the DualSense drops out while you play, turn it on again. Its trigger effects come back by themselves.
 
+**With a USB cable the vibration is finer.** The PS5 sends vibration as a kind of sound. Over a cable it goes to the two handles as it is. Over
+Bluetooth macOS only lets an app say how strong the motors are. Plug the cable in before or during a game, and pull it out when you like: the game goes
+on. The line under Controller → Vibration and Adaptive Triggers says whether the vibration goes over the cable. This is new in 0.16.0 and was tried
+only with a simulated controller.
+
+The sound of the game stays on your speakers or headphones. To hear it from the controller, choose it in **Sound → Output**.
+
 If macOS keeps the PS button for itself, press ⇧⌘H.
 
 ## Delay while playing

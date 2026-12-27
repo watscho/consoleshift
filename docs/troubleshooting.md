@@ -38,6 +38,8 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 | No text field when the PS5 opens its keyboard | Check that Keyboard → Type Text on the PS5 has a tick, then connect again. Some games draw a keyboard of their own, there use the controller |
 | The car does not drive with W | Press **T**: the corner has to say **Driving**. If W shoots on foot, press **T** again |
 | The game reacts late | Choose a shorter delay in the View menu, see [Delay while playing](controls.md#delay-while-playing) |
+| The DualSense vibrates weakly on a USB cable | For macOS the controller is also a speaker, and its volume counts for the vibration too. ConsoleShift offers **Turn Up** when it notices. By hand: choose the controller in System Settings → Sound → Output, move the volume to the right, then choose your speakers again |
+| The sound of the Mac comes from the controller | Choose your speakers in System Settings → Sound → Output. The game stays on the ones it was on |
 | Friends don't hear you | The microphone over the picture has to be blue: press ⌘T. If you hold a key to talk, the corner has to say **Microphone on**. Check which microphone is chosen in Sound → Input, and on the PS5 that you joined the chat and are not muted there |
 | Friends hear you too quietly | With the microphone on, open Settings → Sound → Microphone → Adjust Microphone Level on the PS5 and move the slider to the right |
 | "The microphone is not allowed" | Turn on ConsoleShift in System Settings → Privacy & Security → Microphone, then press ⌘T again |

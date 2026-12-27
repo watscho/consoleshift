@@ -130,6 +130,8 @@ App *gApp;
 	self.pad.send = ^(ChiakiControllerState *st) { chiaki_session_set_controller_state(&gSession, st); };
 	self.pad.onChange = ^(BOOL came) { [me padCame:came]; };
 	self.pad.onCar = ^(BOOL in) { [me car:in]; };
+	self.pad.behind = ^{ return me.player.delay; };
+	self.pad.onCable = ^{ [me cableCame]; };
 	[NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification
 	                                                            object:nil
 	                                                             queue:NSOperationQueue.mainQueue

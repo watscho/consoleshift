@@ -10,7 +10,7 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
 | `src/App/` | The window, menus and the course of a session. One `App` object split into categories, one file per topic |
 | `src/Console/` | Finding and waking the PS5, stored accounts, quality settings, the way to the router |
 | `src/Video/` | `Player` shows the stream with a delay, `Sharper` enlarges it, `Recorder` writes it to files |
-| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it), `Shortcuts` (switches off those of macOS during a game) |
+| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Cable` (a DualSense on a USB cable), `Feel` (its vibration waits there for its moment), `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it), `Shortcuts` (switches off those of macOS during a game) |
 | `src/Support/` | The log, `Devices` (speakers and microphones of the Mac) and stand-ins for the internet part of chiaki-ng |
 | `resources/` | Info.plist, the icon, licences of OpenSSL and Opus |
 | `scripts/` | Everything `make` calls, and the drawings |
@@ -99,6 +99,24 @@ UID of the device. If that one is not connected, everything works as if nothing 
 devices, because it can take the game out of the voice only if it knows where the game plays. `Player` gives sound to macOS up to 3 seconds ahead, and a
 change of device throws that away. So it keeps what has not been played yet and hands it over again, see `soundAgain`.
 
+**Vibration.** PS5 games send it as sound: 3000 pairs of numbers a second, one number for each handle, a piece every 10 ms without a number or a time.
+macOS only lets an app say how strong a motor is, so `Gamepad` takes the loudness of every 30 ms. It is felt when the frame of that moment is
+shown. The effects of the triggers do not wait, they answer the finger.
+
+A DualSense on a USB cable is also a sound device with four channels at 48,000 Hz: two for its speaker or headphones, two for the handles. `Cable`
+plays the signal straight into the last two, so nothing has to be set in Audio MIDI Setup, and the microphone of the device stays off. `Feel` keeps the
+signal until its moment: every place in it stands for a moment of the Mac's clock, so neither a late piece nor the device's own pace moves the rest.
+On made-up networks every tap is felt within 5 ms of its moment as long as the pauses are shorter than the delay, and the signal keeps 48 dB of
+distance from everything it should not contain up to 320 Hz.
+
+With the cable the triggers, the light and plain rumble go to the controller in messages of our own, past GameController. In the code of macOS 27.2 every
+message to a DualSense also asks for plain rumble, and then the controller does not listen to the signal. After its greeting to a new controller
+macOS may send one at any time, so ours are repeated about once a second while the game has the controller. When the session ends, the window goes to
+the back or the cable is pulled out, the controller belongs to macOS again.
+
+`make test ONLY=dualsense` checks this on a real controller on a cable, without a PS5: it plays a tone, and the controller's own motion sensor tells
+whether the handles move. It has not been run with a real one yet.
+
 **Reconnecting.** `-[App view:]` runs sessions one after another until the user leaves. A lost connection is retried, a refusal by the PS5 is
 explained and ends the loop.
 
@@ -116,6 +134,7 @@ looks, so a Mac that is carried to another network does not search there by itse
 | `player` | Everything inside `Player` and `Recorder` |
 | Video Toolbox and Metal threads | Decoding and drawing inside `Sharper`. Finished frames go back to `player` |
 | `pad`, `pad.fx` | Controller state, vibration and triggers |
+| Thread of the controller's sound device | `play` in `Cable.m`. It takes the vibration from `Feel`: no locks, no memory, no Objective-C |
 | `status` | The PS5 status on the account screen |
 | `mic` | Opening the microphone, packing and sending the voice. The audio thread of macOS only copies samples into a ring |
 

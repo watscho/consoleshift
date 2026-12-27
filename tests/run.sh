@@ -9,6 +9,7 @@ OUT="$(dirname "$HERE")/build/test/results"
 rm -rf "$OUT"; mkdir -p "$OUT"
 NAMES=(); PIDS=()
 [ "$(ioreg -n Root -d1 | grep -c '"CGSSessionScreenIsLocked"=Yes')" = 0 ] || echo "The screen is locked, so tests that count frames on it will fail."
+! pmset -g | grep -Eq 'powermode +1$' || echo "Low Power Mode is on: macOS may show only every second frame, then the tests delay and sharp fail."
 
 # start <name> <seconds allowed> <text that must be in the output> <arguments...>
 start() {
@@ -51,6 +52,7 @@ start recording  45 'after stop: Recording saved'    --rectest "$CLIPS/count.h26
 start hdr        45 'after stop: Recording saved'    --rectest "$CLIPS/ramp.h265" "$OUT/hdr.png" hdr -delay 1
 start typing     45 'typing done'                    --typetest "$CLIPS/count.h265" "$OUT/typing.png"
 start devices    30 'devices done'                   --devicetest
+start cable      60 'cable done'                     --cabletest
 start mic        45 'mic done'                       --mictest "$CLIPS/count.h265" "$OUT/mic.png"
 start share      45 'share done'                     --sharetest "$CLIPS/count.h265" "$OUT/share.png"
 start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h265" "$OUT/share-hdr.png" hdr
@@ -63,8 +65,9 @@ wait # the next two count every frame on screen, so each needs the computer for 
 start delay      40 'delay ok'                       --delaytest "$CLIPS/count.h265" 0.15,0.05,0.15,0.05,0.15,0.05,0.15,0.05,0.1,0
 wait
 start sharp      45 'sharp done'                     --sharptest "$CLIPS/count.h265" "$OUT/sharp.png"
-# a minute of measuring rather than a check, so it runs only by its name
+# these run only by their names: a minute of measuring, and a check of a real DualSense on a USB cable
 [ "$ONLY" != pace ] || start pace 90 'pace ok'       --pacetest "$CLIPS/count.h265" "$OUT/pace.csv"
+[ "$ONLY" != dualsense ] || start dualsense 60 'dualsense ok' --sensetest
 [ ${#NAMES[@]} -gt 0 ] || { echo "No test named \"$ONLY\""; exit 1; }
 
 bad=0
@@ -72,6 +75,6 @@ for i in "${!NAMES[@]}"; do
 	wait "${PIDS[$i]}" 2>/dev/null; n=${NAMES[$i]}
 	if [ -f "$OUT/$n/failed" ]; then bad=1; printf 'FAIL  %-11s %s\n' "$n" "$(head -3 "$OUT/$n/failed" | tr '\n' ';')"; else printf 'ok    %s\n' "$n"; fi
 done
-[ "$ONLY" != pace ] || cat "$OUT/pace/output.txt"
+case "$ONLY" in pace | dualsense) cat "$OUT/$ONLY/output.txt" ;; esac
 echo "Output and pictures: build/test/results"
 exit $bad

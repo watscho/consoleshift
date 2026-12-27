@@ -314,7 +314,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 				first = now;
 				[self say:nil];
 				dispatch_async(dispatch_get_main_queue(), ^{
-					[self showTip];
+					if (![self tellQuiet]) [self showTip];
 					[self find:k[@"uid"]][@"last"] = NSDate.date;
 					saveAccounts(self.accounts);
 				});

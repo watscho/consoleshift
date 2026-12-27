@@ -20,8 +20,12 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side);   // vibration s
 @property (atomic, readonly) GCController *current;
 @property (nonatomic, readonly) NSString *name; // "DualSense, 80%", nil if there is no controller
 @property (nonatomic, readonly) BOOL isDualSense;
-@property (atomic) BOOL on, feedback; // control the PS5; vibration and triggers
-@property (nonatomic) BOOL front;     // the game window listens to the controller now
+@property (atomic) BOOL on, feedback;               // control the PS5; vibration and triggers
+@property (nonatomic) BOOL front;                   // the game window listens to the controller now
+@property (nonatomic, copy) double (^behind)(void); // seconds from the console to the screen: vibration waits for its frame
+@property (atomic, readonly) BOOL cable;            // the PS5's vibration goes to the DualSense as it is, over a USB cable
+@property (nonatomic, copy) void (^onCable)(void);  // from now on; main thread
+- (void)plugged;                                    // something was connected to the Mac or taken away, maybe the cable; main thread
 - (void)start;
 - (void)attach:(GCController *)c;
 - (void)detach:(GCController *)c;
@@ -33,4 +37,8 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side);   // vibration s
 - (void)leaveCar;                         // the user says so with T, and the triggers do not object
 - (void)event:(ChiakiEvent *)e;           // vibration, triggers, light bar from the PS5
 - (void)haptics:(const uint8_t *)buf size:(size_t)n;
+#ifdef CONSOLESHIFT_TESTS
+extern int gSenses;                  // as if so many DualSenses were connected, 0: ask macOS
+- (NSArray<NSNumber *> *)cableState; // see Cable, after everything sent so far
+#endif
 @end

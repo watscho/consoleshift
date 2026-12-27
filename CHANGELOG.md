@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0
+
+- **Vibration over a USB cable.** The PS5 sends vibration as a kind of sound. With a DualSense on a cable it now goes to the two handles as it is,
+  and the triggers get their effects exactly as the PS5 sent them. Without a cable macOS only lets an app say how strong the motors are, so there it
+  stays as it was. The cable can be plugged in and pulled out in the middle of a game
+- Vibration comes together with the picture. Until now it ran ahead of it by about as much as the delay, over Bluetooth too
+- For macOS a controller on a cable is also a speaker, and the volume set for it there makes the vibration weaker too. ConsoleShift says so and
+  can turn it up
+- If macOS moves its sound into a controller that was just plugged in, the game stays on the speakers or headphones it was on. To hear it from the
+  controller, choose it in Sound → Output
+- All of this was tried only with a simulated controller so far
+
 ## 0.15.0
 
 - **Output** and **Input** in the Sound menu: the speakers or headphones for the game, and the microphone for the voice chat, only for ConsoleShift. If

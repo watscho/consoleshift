@@ -1,5 +1,6 @@
 // Advice about the delay when the user starts to play, and a longer delay or a lighter picture when frames get lost or come late
 #import "AppInternal.h"
+#import "Devices.h"
 
 @implementation App (Hints)
 
@@ -96,7 +97,7 @@
 }
 
 - (void)endTip {
-	if (_hintKind == 3) self.hint.hidden = YES;
+	if (_hintKind >= 3) self.hint.hidden = YES;
 }
 
 - (void)net:(NetWin)w {
@@ -129,7 +130,7 @@
 		calm = [x[0] boolValue] || [x[1] boolValue] ? 0 : calm + 1;
 	}
 	if (!self.hint.hidden) {
-		if (_hintKind == 3) return; // the tip goes by itself
+		if (_hintKind >= 3) return; // these go by themselves
 		if (calm >= 3 || now > _hintEnd) {
 			LogLine(@"hint removed: %@", calm >= 3 ? @"the connection recovered" : @"no answer");
 			self.hint.hidden = YES;
@@ -181,7 +182,12 @@
 - (void)takeHint:(id)x {
 	int k = _hintKind;
 	LogLine(@"hint accepted: %@", self.hintYes.title);
-	if (k >= 2) {
+	if (k == 4) {
+		turnUp(padSound(), 3);
+		turnUp(padSound(), 4);
+		[self endTip];
+		[self toast:@"Vibration turned up"];
+	} else if (k >= 2) {
 		[self useDelay:@(_hintDelay)];
 		[self toast:@"Delay changed"];
 	} else if (k == 1)
@@ -190,7 +196,10 @@
 
 - (void)dropHint:(id)x {
 	LogLine(@"hint declined");
-	_hintMuted = YES;
+	if (_hintKind == 4)
+		[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"quietpad"]; // it is meant to be so, never ask again
+	else
+		_hintMuted = YES;
 	[self forgetNet];
 } // not shown again until the next connection
 
@@ -202,7 +211,10 @@
 - (void)toggleHints:(id)x {
 	BOOL on = ![NSUserDefaults.standardUserDefaults boolForKey:@"hints"];
 	[NSUserDefaults.standardUserDefaults setBool:on forKey:@"hints"];
-	if (on) _hintMuted = NO;
+	if (on) {
+		_hintMuted = NO;
+		[NSUserDefaults.standardUserDefaults removeObjectForKey:@"quietpad"];
+	}
 	[self forgetNet];
 	LogLine(@"connection hints: %d", on);
 }

@@ -39,7 +39,8 @@ NSArray<Device *> *soundDevices(BOOL in) {
 }
 
 #ifdef CONSOLESHIFT_TESTS
-AudioObjectID gUsual[2];
+AudioObjectID gUsual[2], gInPad;
+float gQuieter;
 #endif
 AudioObjectID usualDevice(BOOL in) {
 #ifdef CONSOLESHIFT_TESTS
@@ -59,7 +60,60 @@ NSString *nameOfDevice(AudioObjectID d) { return text(d, kAudioObjectPropertyNam
 
 NSString *uidOfDevice(AudioObjectID d) { return text(d, kAudioDevicePropertyDeviceUID); }
 
+// The name comes from the controller: "DualSense Wireless Controller", older ones only the last two words. The model ends with the numbers
+// of the maker and the product.
+BOOL inPad(AudioObjectID d) {
+#ifdef CONSOLESHIFT_TESTS
+	if (gInPad != kAudioObjectSystemObject) return d && d == gInPad;
+#endif
+	if (number(d, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal) != kAudioDeviceTransportTypeUSB) return NO;
+	NSString *model = text(d, kAudioDevicePropertyModelUID).uppercaseString;
+	return [nameOfDevice(d) containsString:@"Wireless Controller"] || [model hasSuffix:@":054C:0CE6"] || [model hasSuffix:@":054C:0DF2"];
+}
+
+AudioObjectID padSound(void) {
+	AudioObjectID found = 0;
+	for (Device *d in soundDevices(NO)) {
+		if (!inPad(d.number)) continue;
+		if (found) return 0;
+		found = d.number;
+	}
+	return found;
+}
+
+// One volume for the whole device, one for the channel: a device has one of them, both or none
+float quieter(AudioObjectID d, int channel) {
+#ifdef CONSOLESHIFT_TESTS
+	if (gInPad != kAudioObjectSystemObject) return gQuieter;
+#endif
+	float all = 0;
+	for (int i = 0; i < 2; i++) {
+		AudioObjectPropertyAddress a = {kAudioDevicePropertyVolumeDecibels, kAudioObjectPropertyScopeOutput, i * channel};
+		Float32 v = 0;
+		UInt32 mute = 0, n = sizeof v;
+		if (!AudioObjectGetPropertyData(d, &a, 0, NULL, &n, &v)) all += MIN(v, 0);
+		a.mSelector = kAudioDevicePropertyMute;
+		n = sizeof mute;
+		if (!AudioObjectGetPropertyData(d, &a, 0, NULL, &n, &mute) && mute) all -= 200;
+	}
+	return all;
+}
+void turnUp(AudioObjectID d, int channel) {
+#ifdef CONSOLESHIFT_TESTS
+	if (gInPad != kAudioObjectSystemObject) return (void)(gQuieter = 0);
+#endif
+	for (int i = 0; i < 2; i++) {
+		AudioObjectPropertyAddress a = {kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyScopeOutput, i * channel};
+		Float32 v = 1;
+		UInt32 mute = 0;
+		AudioObjectSetPropertyData(d, &a, 0, NULL, sizeof v, &v);
+		a.mSelector = kAudioDevicePropertyMute;
+		AudioObjectSetPropertyData(d, &a, 0, NULL, sizeof mute, &mute);
+	}
+}
+
 NSString *kindOfDevice(AudioObjectID d) {
+	if (inPad(d)) return @"in a controller";
 	switch (number(d, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal)) {
 		case kAudioDeviceTransportTypeBuiltIn: return @"built-in";
 		case kAudioDeviceTransportTypeBluetooth:

@@ -25,7 +25,7 @@ LIBFLAGS := $(BASE) -DPB_C99_STATIC_ASSERT -Ithird_party/generated -I$(CHIAKI)/i
 APPFLAGS := $(BASE) -fobjc-arc -Wall -Wno-unused-variable -Isrc/App -Isrc/Video -Isrc/Console -Isrc/Input \
             -Isrc/Support -Ithird_party/generated -I$(CHIAKI)/include -Ithird_party/nanopb
 STATIC   := $(OPENSSL)/lib/libcrypto.a $(OPUS)/lib/libopus.a
-FRAMEWORKS := AppKit CoreGraphics AVFoundation AudioToolbox CoreMedia CoreImage CoreVideo QuartzCore CoreAudio CoreServices WebKit GameController CoreHaptics Metal UniformTypeIdentifiers VideoToolbox
+FRAMEWORKS := AppKit CoreGraphics AVFoundation AudioToolbox CoreMedia CoreImage CoreVideo QuartzCore CoreAudio IOKit CoreServices WebKit GameController CoreHaptics Metal UniformTypeIdentifiers VideoToolbox
 
 LIBOBJ   := $(LIBSRC:%.c=build/obj/%.o)
 APPOBJ   := $(APPSRC:%.m=build/obj/%.o)

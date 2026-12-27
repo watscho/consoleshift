@@ -13,6 +13,7 @@ comes from the bundled C library chiaki-ng. No Xcode project, no package manager
 | All tests, about two minutes, no PS5 | `make test` |
 | One test | `make test ONLY=recording` (names in `tests/run.sh`) |
 | Measure how smooth the picture is, 70 s | `make test ONLY=pace`, not a part of `make test` |
+| Check a real DualSense on a USB cable, 20 s, no PS5 | `make test ONLY=dualsense`, not a part of `make test` |
 | Format `src/` | `make format` |
 | Compare `third_party/` with upstream | `make verify` (needs internet) |
 | Redraw `docs/images` | `make screenshots` (needs ffmpeg) |
@@ -46,6 +47,8 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Resolution, frame rate, bitrate | `src/Console/Quality.m` |
 | Speed, Balanced, Quality, Custom | `src/App/App+Presets.m` |
 | Controller, vibration, triggers | `src/Input/Gamepad.m`, `src/App/App+Controller.m` |
+| DualSense on a USB cable: vibration as sound, messages to the controller | `src/Input/Cable.m`, the signal and its moment: `src/Input/Feel.m`, when it is used: `look:as:` and `wire:` in `src/Input/Gamepad.m` |
+| Volume of the controller in macOS | `quieter` in `src/Support/Devices.m`, `tellQuiet` in `src/App/App+Controller.m` |
 | Keyboard and mouse | `src/Input/Keys.m`, `src/App/App+Keyboard.m` |
 | How mouse movement becomes speed, Quicker mouse | `src/Input/Moves.m` |
 | Mouse or trackpad: which one it is, their own speeds, aiming, up and down | `notice:` and `look` in `src/Input/Keys.m` |
@@ -112,6 +115,8 @@ decides itself).
 - A view inside an open menu must not be replaced or removed: AppKit throws an exception. See `iconTop:`.
 - macOS slows down the timers of an app without windows. See `stayAwake`.
 - macOS draws no frames in a covered window, so tests that count frames keep theirs on top. With the screen locked or off they fail.
+- In Low Power Mode macOS shows only every second frame in about half of the launches, so `delay` and `sharp` fail at random. Neither
+  `beginActivity` nor the moment between two refreshes of the screen changes that. Why is not known, and a real session was not looked at.
 - With a VPN on the Mac that looks at every connection, a UDP packet is lost if its socket is closed at once, see
   `wakePS5`, and a UDP socket that calls `connect` without `bind` first is cut off with "Broken pipe". The `connect` test watches for the second.
 - A socket for echo requests also gets the answers to every other program's, so `Router` compares the id and the address.
@@ -124,7 +129,12 @@ decides itself).
 - The keys for talking are in no profile and no file, `addTalk` puts them into every layout where they are free. A file from somebody else must not
   open the microphone.
 - Names and UIDs of sound devices never go into the log: a name often says whose it is, and a UID can be a Bluetooth address. `kindOfDevice` is for it.
-- Tests take a private aggregate device for headphones: only the process that made it sees it, see `fake`. They never change what is chosen in macOS.
+- Every message of macOS to a DualSense (light, triggers, rumble) also switches its handles to plain rumble, and vibration as sound is not felt any
+  more. So with the cable nothing goes through GameController or CoreHaptics, see `Cable`. Read in the code of macOS, not yet seen on a real one.
+- Playing on a device that also has a microphone opens it too, and macOS asks for the permission, unless its input is switched off first, see `deaf`.
+- For macOS a DualSense on a cable has one volume for all four channels, the handles too, see `quieter`. Only the user turns it up, with a button.
+- Tests take a private aggregate device for headphones, and one with the Mac's own speakers in it twice for a DualSense: four channels. Only the
+  process that made it sees it, see `fakeOf`. They never change what is chosen in macOS and leave a real controller alone, see `gInPad`.
 - The cursor is captured with `CGAssociateMouseAndMouseCursorPosition`. Every way out of the game has to call `freeMouse`, or the user is left without
   a cursor, and without the shortcuts of macOS in every program, see `Shortcuts.m`.
 - A window does not get the release of a key while ⌘ is down, a local event monitor does. So ⌘ alone lets no key go, see `handle:`.

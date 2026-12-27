@@ -78,6 +78,10 @@ python3 /path/to/nanopb/generator/nanopb_generator.py takion.pb
   into protocol messages.
 - [SDL](https://github.com/libsdl-org/SDL) (zlib licence), its macOS controller source, was read to learn how macOS reports the motion sensors
   and the touchpad.
+- `src/Input/Cable.m` was written after reading how chiaki-ng's own app plays vibration through the sound device of a DualSense, and what stands where
+  in the messages to this controller: `SDL_hidapi_ps5.c` in SDL and
+  [`hid-playstation.c`](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-playstation.c) in Linux (GPL-2.0-or-later). The four numbers for
+  weaker vibration and triggers are the ones of chiaki-ng.
 
 ## Made for this project
 

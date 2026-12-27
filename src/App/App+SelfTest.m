@@ -1,7 +1,9 @@
 #ifdef CONSOLESHIFT_TESTS
 // Self-tests without a console, compiled only into the test build (make test)
 #import "AppInternal.h"
+#import "Cable.h"
 #import "Devices.h"
+#import "Feel.h"
 #import "Moves.h"
 #import "Games.h"
 #import "Shortcuts.h"
@@ -66,9 +68,67 @@ int connect(int s, const struct sockaddr *to, socklen_t len) {
 @end
 @implementation FakeLight
 @end
+@interface FakeMotor : NSObject // the motor of one handle: CHHapticEngine and its player in one
+@property (atomic) float level;
+@property (atomic) double since; // when it got that level
+@property (atomic) BOOL on;      // the engine runs
+@property (nonatomic) BOOL playsHapticsOnly;
+@property (nonatomic, copy) id stoppedHandler, resetHandler;
+@end
+@implementation FakeMotor {
+	float _set;
+	BOOL _runs;
+}
+- (void)now:(float)v {
+	if (v != self.level) self.since = CACurrentMediaTime();
+	self.level = v;
+}
+- (BOOL)startAndReturnError:(NSError **)e {
+	return self.on = YES;
+}
+- (void)stopWithCompletionHandler:(id)h {
+	self.on = NO;
+}
+- (id)createPlayerWithPattern:(id)p error:(NSError **)e {
+	return self;
+}
+- (BOOL)sendParameters:(NSArray *)p atTime:(double)t error:(NSError **)e {
+	_set = [[p[0] valueForKey:@"value"] floatValue];
+	if (_runs) [self now:_set];
+	return YES;
+}
+- (BOOL)startAtTime:(double)t error:(NSError **)e {
+	[self now:_set];
+	return _runs = YES;
+}
+- (BOOL)stopAtTime:(double)t error:(NSError **)e {
+	[self now:0];
+	_runs = NO;
+	return YES;
+}
+@end
+@interface FakeMotors : NSObject // in place of GCDeviceHaptics
+@property (nonatomic) FakeMotor *left, *right;
+@end
+@implementation FakeMotors
+- (NSSet *)supportedLocalities {
+	return [NSSet setWithObjects:GCHapticsLocalityLeftHandle, GCHapticsLocalityRightHandle, nil];
+}
+- (id)createEngineWithLocality:(NSString *)w {
+	return [w isEqual:GCHapticsLocalityLeftHandle] ? self.left : self.right;
+}
+@end
+@interface FakePower : NSObject // in place of GCDeviceBattery
+@property (nonatomic) float batteryLevel;
+@property (nonatomic) GCDeviceBatteryState batteryState;
+@end
+@implementation FakePower
+@end
 @interface FakePad : GCController
 @property (nonatomic) FakeSense *sense;
 @property (nonatomic) FakeLight *lamp;
+@property (nonatomic) FakePower *power;
+@property (nonatomic) FakeMotors *motors;
 @end
 @implementation FakePad
 + (FakePad *)make {
@@ -92,10 +152,10 @@ int connect(int s, const struct sockaddr *to, socklen_t len) {
 	return nil;
 }
 - (GCDeviceHaptics *)haptics {
-	return nil;
+	return (id)self.motors;
 }
 - (GCDeviceBattery *)battery {
-	return nil;
+	return (id)self.power;
 }
 @end
 
@@ -415,6 +475,14 @@ int selfTestCommand(int argc, const char **argv) {
 		self.home.hidden = YES;
 		[win makeKeyAndOrderFront:nil];
 		[self mictest:args[2] out:args[3]];
+		return YES;
+	}
+	if ([args containsObject:@"--sensetest"]) {
+		[self sensetest];
+		return YES;
+	}
+	if ([args containsObject:@"--cabletest"]) {
+		[self cabletest];
 		return YES;
 	}
 	if ([args containsObject:@"--devicetest"]) {
@@ -4227,18 +4295,21 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 
 // Another speaker in the middle of the sound, and another microphone. The devices exist only inside this program, and only silence is
 // played.
-static AudioObjectID fake(NSString *uid, NSString *name, NSString *over) {
+static AudioObjectID fakeOf(NSString *uid, NSString *name, NSArray<NSString *> *parts) {
 	NSMutableDictionary *d =
 	    [@{@kAudioAggregateDeviceUIDKey : uid,
 		   @kAudioAggregateDeviceNameKey : name,
 		   @kAudioAggregateDeviceIsPrivateKey : @1} mutableCopy];
-	if (over) {
-		d[@kAudioAggregateDeviceSubDeviceListKey] = @[ @{@kAudioSubDeviceUIDKey : over} ];
-		d[@kAudioAggregateDeviceMainSubDeviceKey] = over;
+	if (parts.count) {
+		NSMutableArray *l = [NSMutableArray new];
+		for (NSString *p in parts) [l addObject:@{@kAudioSubDeviceUIDKey : p}];
+		d[@kAudioAggregateDeviceSubDeviceListKey] = l;
+		d[@kAudioAggregateDeviceMainSubDeviceKey] = parts[0];
 	}
 	AudioObjectID a = 0;
 	return AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)d, &a) ? 0 : a;
 }
+static AudioObjectID fake(NSString *uid, NSString *name, NSString *over) { return fakeOf(uid, name, over ? @[ over ] : @[]); }
 
 - (void)devicetest {
 	NSString *speaker = [NSString stringWithFormat:@"local.consoleshift.speaker.%d", getpid()],
@@ -4352,6 +4423,17 @@ static AudioObjectID fake(NSString *uid, NSString *name, NSString *over) {
 			gUsual[0] = 0;
 			[self devicesChanged];
 			want(@"and back", [way()[0] isEqual:usual]);
+			gInPad = gUsual[0] = a;
+			[self devicesChanged];
+			want([@"macOS moves the sound into a controller: the game plays on, "
+			         stringByAppendingString:row(out, @"System Setting").subtitle],
+			     [way()[0] isEqual:usual] && [row(out, @"System Setting").subtitle hasSuffix:@", not the controller"]);
+			pick(out, @"Test Headphones");
+			want(@"the user chooses the controller: the sound goes there", [way()[0] isEqual:speaker]);
+			pick(out, @"System Setting");
+			gInPad = gUsual[0] = 0;
+			[self devicesChanged];
+			want(@"without the controller", [way()[0] isEqual:usual]);
 			// the microphone, and the speakers whose sound is taken out of the voice
 			c = fake(ear, @"Test Microphone", nil);
 			[self toggleMic:nil];
@@ -4380,6 +4462,445 @@ static AudioObjectID fake(NSString *uid, NSString *name, NSString *over) {
 			printf("devices done\n");
 			exit(0);
 		});
+	}];
+}
+
+// The PS5 taps the left handle ten times a second for ten seconds, and the signal comes over a network. How many of the taps are felt
+// within 5 ms of their moment. Everything is calculated, no time passes.
+typedef struct {
+	double pause, late, delay; // the PS5 waits before it sends the piece; the network holds it up; the delay of the picture
+} Way;
+static int taps(Way (^way)(int i)) {
+	Feel *f = calloc(1, sizeof *f);
+	feelClear(f);
+	f->loud = 1;
+	static float l[512], r[512];
+	static double due[100];
+	BOOL felt[100] = {0}, up = NO;
+	double sent = 1000.123, came = 0, dev = sent;
+	int hit = 0;
+	for (int i = 0; i < 1040; i++) { // a little longer, the last ones are still on their way
+		Way w = way(i);
+		sent += 0.01 + w.pause;
+		came = MAX(came + 0.00005, sent + w.late);
+		for (; dev < came; dev += 512 / 48000.) { // the device asks 12 ms ahead
+			feelTake(f, l, r, 1, 512, dev + 0.012, 48000);
+			for (int k = 0; k < 512; k++) {
+				BOOL now = l[k] > 0.3;
+				double t = dev + 0.012 + k / 48000.;
+				for (int n = 0; now && !up && n < 100 && n * 10 < i; n++)
+					if (!felt[n] && fabs(t - due[n]) < 0.005) hit += felt[n] = YES;
+				up = now;
+			}
+		}
+		int16_t p[60] = {0};
+		if (i % 10 == 0 && i < 1000) {
+			due[i / 10] = sent + w.delay + 8.5 / 3000;
+			for (int k = 8; k < 13; k++) p[k * 2] = 20000 * (3 - abs(k - 10)) / 3;
+		}
+		feelAdd(f, p, 30, came, w.delay);
+	}
+	free(f);
+	return hit;
+}
+
+// As if the game window was in front all the time: no other window takes the controller away
+- (void)keepPad {
+	for (NSNotificationName n in @[ NSApplicationDidBecomeActiveNotification, NSApplicationDidResignActiveNotification ])
+		[NSNotificationCenter.defaultCenter removeObserver:self name:n object:nil];
+	self.pad.onChange = nil;
+	self.pad.front = YES;
+}
+
+// The vibration of a DualSense on a cable. The controller is made up: its sound device exists only inside this program and plays far too
+// quietly to be heard, and a block takes its messages.
+- (void)cabletest {
+	[self keepPad];
+	void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL ok) {
+		printf("%s %s\n", ok ? "ok  " : "FAIL", n.UTF8String);
+		fflush(stdout);
+	};
+	// 1. the message, byte by byte
+	Say say = {.left = {0x21, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, .right = {0x25, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}, .light = {1, 2, 3}};
+	uint8_t b[48];
+	sayBytes(b, &say, YES, NO);
+	want(@"message: the triggers as the PS5 sent them, the handles follow the sound",
+	     b[0] == 2 && b[1] == 0x0c && b[2] == 0x40 && !memcmp(b + 11, say.right, 11) && !memcmp(b + 22, say.left, 11) && !b[39]);
+	say.lit = YES;
+	say.weaker = 0x62;
+	sayBytes(b, &say, YES, NO);
+	want(@"message: light and strength", b[2] == 0x44 && b[37] == 0x62 && b[45] == 1 && b[46] == 2 && b[47] == 3);
+	say.rumble[0] = 200;
+	say.rumble[1] = 100;
+	sayBytes(b, &say, NO, NO);
+	want(@"message: plain rumble, the triggers and the light stay as they are",
+	     b[1] == 2 && b[2] == 0x40 && b[39] == 4 && b[3] == 100 && b[4] == 200 && !b[11] && !b[22] && !b[47]);
+	sayBytes(b, &say, NO, YES);
+	want(@"message: plain rumble for old firmware", b[1] == 3 && !b[39] && b[3] == 50 && b[4] == 100);
+
+	// 2. the signal on its way
+	int n = taps(^(int i) { return (Way){0, 0.002, 0.05}; });
+	want([NSString stringWithFormat:@"even network, delay 0.05: %d of 100 taps in time", n], n == 100);
+	n = taps(^(int i) { return (Way){0, i * 7919 % 13 * 0.0015, 0.05}; });
+	want([NSString stringWithFormat:@"pieces up to 18 ms late, delay 0.05: %d", n], n == 100);
+	n = taps(^(int i) { return (Way){0, i % 52 > 43 ? (52 - i % 52) * 0.01 : 0.002, 0.15}; });
+	want([NSString stringWithFormat:@"the pauses of AirDrop, delay 0.15: %d", n], n == 100);
+	n = taps(^(int i) { return (Way){i % 100 == 55 ? 0.06 : 0, 0.002, 0.15}; });
+	want([NSString stringWithFormat:@"the PS5 pauses for 60 ms every second: %d", n], n == 100);
+	n = taps(^(int i) { return (Way){0, 0.002, i < 300 ? 0.05 : i < 600 ? 0.3 : 0.1}; });
+	want([NSString stringWithFormat:@"the delay changes twice: %d", n], n >= 95);
+
+	// 3. the whole way
+	NSString *own = uidOfDevice(usualDevice(NO)), *uid = [NSString stringWithFormat:@"local.consoleshift.speaker.%d.pad", getpid()];
+	for (Device *d in soundDevices(NO))
+		if ([kindOfDevice(d.number) isEqual:@"built-in"]) own = d.uid;
+	if (!own) {
+		printf("FAIL this Mac has no sound output to test with\n");
+		exit(0);
+	}
+	Gamepad *pad = self.pad;
+	FakePad *one = [FakePad make];
+	one.motors = [FakeMotors new];
+	one.motors.left = [FakeMotor new];
+	one.motors.right = [FakeMotor new];
+	one.power = [FakePower new];
+	one.power.batteryState = GCDeviceBatteryStateCharging;
+	gSenses = 1;
+	self.home.hidden = YES;
+	self.player.delay = 0.1;
+	self.player.lastVideo = CACurrentMediaTime();
+	NSMutableArray<NSData *> *told = [NSMutableArray new];
+	__block IOReturn answer = 0;
+	gPadHears = ^IOReturn(NSData *d) {
+		@synchronized(told) {
+			[told addObject:d];
+		}
+		return answer;
+	};
+	int (^count)(void) = ^{
+		@synchronized(told) {
+			return (int)told.count;
+		}
+	};
+	int (^at)(int) = ^(int i) { // one byte of the last message
+		@synchronized(told) {
+			return told.count ? ((const uint8_t *)told.lastObject.bytes)[i] : -1;
+		}
+	};
+	BOOL (^soon)(BOOL (^)(void)) = ^(BOOL (^ok)(void)) {
+		for (int i = 0; i < 600; i++, usleep(5000))
+			if (ok()) return YES;
+		return NO;
+	};
+	void (^main)(void (^)(void)) = ^(void (^x)(void)) { dispatch_sync(dispatch_get_main_queue(), x); };
+	void (^plug)(int) = ^(int parts) {
+		main(^{
+			answer = 0;
+			gInPad = fakeOf(uid, @"Test Controller", parts == 2 ? @[ own, own ] : @[ own ]);
+		});
+	};
+	void (^pull)(void) = ^{
+		main(^{
+			answer = kIOReturnNoDevice;
+			AudioHardwareDestroyAggregateDevice(gInPad);
+			gInPad = 0;
+		});
+	};
+	__block _Atomic int l = 0, r = 0; // what the PS5 sends to the two handles, below zero: nothing
+	__block _Atomic double first = 0; // when it began
+	[NSThread detachNewThreadWithBlock:^{
+		int was = 0;
+		for (double t = CACurrentMediaTime();; t += 0.01) {
+			double w = t - CACurrentMediaTime();
+			if (w > 0) usleep(w * 1e6);
+			int left = l, right = r;
+			int16_t pcm[60];
+			for (int i = 0; i < 30; i++) pcm[i * 2] = left, pcm[i * 2 + 1] = right;
+			if (left > 0 && was <= 0) first = t; // its place in the even track, this thread may be a little late
+			was = left;
+			if (left >= 0) [pad haptics:(void *)pcm size:sizeof pcm];
+		}
+	}];
+	[NSThread detachNewThreadWithBlock:^{
+		main(^{ [pad attach:one]; });
+		plug(2);
+		usleep(400000);
+		want(@"before a game the controller on the cable is left to macOS", !pad.cable && !count());
+		[pad beginSession];
+		want(@"a game begins: the cable is used", soon(^{ return pad.cable; }));
+		want(@"free triggers, no plain rumble, no light yet", at(0) == 2 && at(1) == 0x0c && at(2) == 0x40 && at(11) == 5 && at(22) == 5);
+		one.sense.l.told = one.sense.r.told = -1;
+		ChiakiEvent aim = {.type = CHIAKI_EVENT_TRIGGER_EFFECTS}, led = {.type = CHIAKI_EVENT_LED_COLOR, .led_state = {0, 0, 128}};
+		aim.trigger_effects.type_left = 0x21;
+		aim.trigger_effects.type_right = 0x25;
+		memcpy(aim.trigger_effects.left, (uint8_t[]){0xff, 3, 1, 2, 3, 4, 0, 0, 0, 9}, 10);
+		memcpy(aim.trigger_effects.right, (uint8_t[]){0x24, 0, 7, 0, 0, 0, 0, 0, 0, 8}, 10);
+		[pad event:&aim];
+		[pad event:&led];
+		BOOL (^set)(void) = ^{
+			return (BOOL)(at(22) == 0x21 && at(23) == 0xff && at(32) == 9 && at(11) == 0x25 && at(12) == 0x24 && at(21) == 8 &&
+			              at(47) == 128);
+		};
+		want(@"triggers and light go over the cable and not through macOS", soon(set) && one.sense.l.told == -1 && !one.lamp.color);
+		l = 40;
+		r = 20;
+		usleep(700000);
+		double behind = pad.cableState[7].doubleValue - first;
+		usleep(300000);
+		NSArray<NSNumber *> *s = pad.cableState;
+		want([NSString
+		         stringWithFormat:@"the signal: channels %@ %@ %@ %@, asked %@ times, late pieces %@", s[0], s[1], s[2], s[3], s[4], s[5]],
+		     !s[0].intValue && !s[1].intValue && s[2].intValue == 40 && s[3].intValue == 20 && s[4].intValue > 20 && !s[5].intValue);
+		want([NSString stringWithFormat:@"felt together with the picture: %.1f ms after it came, the delay is 100", behind * 1000],
+		     fabs(behind - 0.1) < 0.004);
+		int was = count();
+		usleep(1700000);
+		want(@"the controller hears again and again what it is to do", count() > was && set());
+
+		// what is set on the PS5
+		ChiakiEvent hand = {.type = CHIAKI_EVENT_HAPTIC_INTENSITY, .intensity = Weak},
+		            trig = {.type = CHIAKI_EVENT_TRIGGER_INTENSITY, .intensity = Medium};
+		[pad event:&hand];
+		[pad event:&trig];
+		want(@"weaker, as set on the PS5", soon(^{ return (BOOL)(at(37) == 0x63); }));
+		hand.intensity = trig.intensity = Off;
+		[pad event:&hand];
+		[pad event:&trig];
+		usleep(300000);
+		[pad cableState];
+		usleep(200000);
+		want(@"switched off on the PS5: silence and free triggers", !pad.cableState[2].intValue && at(11) == 5 && at(22) == 5);
+		hand.intensity = trig.intensity = Strong;
+		[pad event:&hand];
+		[pad event:&trig];
+		want(@"on again", soon(^{ return (BOOL)(set() && !at(37) && pad.cableState[2].intValue == 40); }));
+
+		// another window
+		main(^{ pad.front = NO; });
+		usleep(300000);
+		[pad cableState];
+		was = count();
+		usleep(1700000);
+		want(@"another window is in front: nothing is felt, nothing is said", !pad.cableState[2].intValue && count() == was && at(22) == 5);
+		main(^{ pad.front = YES; });
+		want(@"in front again", soon(^{ return (BOOL)(set() && pad.cableState[2].intValue == 40); }));
+
+		// a PS4 game
+		l = -1;
+		usleep(200000);
+		ChiakiEvent rumble = {.type = CHIAKI_EVENT_RUMBLE, .rumble = {.left = 200, .right = 100}};
+		double t = CACurrentMediaTime();
+		[pad event:&rumble];
+		BOOL came = soon(^{ return (BOOL)(at(1) & 2 && at(39) == 4 && at(3) == 100 && at(4) == 200); });
+		double took = CACurrentMediaTime() - t;
+		want([NSString stringWithFormat:@"plain rumble, %.0f ms after it came", took * 1000], came && took > 0.095 && took < 0.15);
+		was = count();
+		usleep(1700000);
+		want(@"it goes on, the controller would stop by itself", count() > was && at(1) & 2);
+		rumble.rumble.left = rumble.rumble.right = 0;
+		[pad event:&rumble];
+		want(@"and ends", soon(^{ return (BOOL) !(at(1) & 2); }));
+
+		// the cable is pulled out
+		pull();
+		want(@"pulled out in the middle of a game: triggers and light through macOS again", soon(^{
+			     return (BOOL)(!pad.cable && one.sense.l.told == 1 && one.sense.r.told == 2 && fabs(one.lamp.color.blue - .5) < .01);
+		     }));
+		was = count();
+		l = 16384; // nothing plays it now, so it may be strong
+		r = 0;
+		FakeMotor *m = one.motors.left;
+		came = soon(^{ return (BOOL)(m.level > 0.5); });
+		behind = m.since - first;
+		want([NSString stringWithFormat:@"the motors get its strength: %.2f, %.0f ms after it came", m.level, behind * 1000],
+		     came && !one.motors.right.level && fabs(behind - 0.09) < 0.02);
+		l = -1;
+		want(@"the PS5 stops sending: the motors stop", soon(^{ return (BOOL)!m.level; }));
+		want(@"nothing goes to a cable that is not there", count() == was);
+
+		// plugged in again
+		l = 40;
+		r = 20;
+		usleep(100000);
+		[pad cableState];
+		plug(2);
+		want(@"plugged in again: the same triggers and light", soon(^{ return (BOOL)(pad.cable && set()); }) && !m.on);
+		want(@"the signal goes on", soon(^{ return (BOOL)(pad.cableState[2].intValue == 40); }));
+		main(^{
+			want([@"the user is told: " stringByAppendingString:self.badgeText.stringValue],
+			     !self.badge.hidden && [self.badgeText.stringValue isEqual:@"Vibration over the cable"] && self.hint.hidden &&
+			         [[self feelText] isEqual:@"Over the cable, as the PS5 sends it"]);
+		});
+
+		// turned down in macOS
+		pull();
+		soon(^{ return (BOOL)!pad.cable; });
+		main(^{
+			want([@"without a cable the menu says: " stringByAppendingString:[self feelText] ?: @"-"],
+			     [[self feelText] isEqual:@"Finer with a USB cable"]);
+			gQuieter = -30;
+		});
+		plug(2);
+		soon(^{ return pad.cable; });
+		usleep(200000);
+		main(^{
+			want([NSString stringWithFormat:@"macOS turns the controller down: \"%@ %@\" [%@] [%@]", self.hintTitle.stringValue,
+			                                self.hintText.stringValue, self.hintYes.title, self.hintNo.title],
+			     !self.hint.hidden && [self.hintYes.title isEqual:@"Turn Up"] && [[self feelText] hasSuffix:@"is low"]);
+			[self.hintYes performClick:nil];
+			want(@"one click turns it up", !gQuieter && self.hint.hidden && [self.badgeText.stringValue isEqual:@"Vibration turned up"]);
+			gQuieter = -30;
+			[self tellQuiet];
+			[self.hintNo performClick:nil];
+			want(@"the user keeps it: never asked again, other hints still come",
+			     gQuieter == -30 && self.hint.hidden && ![self tellQuiet] && !self->_hintMuted);
+			gQuieter = 0;
+		});
+
+		// two controllers
+		main(^{
+			gSenses = 2;
+			one.power.batteryState = GCDeviceBatteryStateDischarging;
+			[pad plugged];
+		});
+		want(@"another DualSense only charges on the cable: not used", soon(^{ return (BOOL)!pad.cable; }));
+		main(^{ one.power.batteryState = GCDeviceBatteryStateCharging; });
+		want(@"the player's one is on the cable: used", soon(^{ return pad.cable; }));
+
+		// switched off
+		main(^{
+			pad.feedback = NO;
+			[pad refresh];
+		});
+		want(@"vibration switched off: the cable is free", soon(^{ return (BOOL)!pad.cable; }) && at(22) == 5);
+		main(^{
+			pad.feedback = YES;
+			[pad refresh];
+		});
+		want(@"switched on", soon(^{ return (BOOL)(pad.cable && set()); }));
+
+		// the end
+		[pad endSession];
+		want(@"the game ends: free triggers, the cable is free",
+		     soon(^{ return (BOOL)!pad.cable; }) && at(11) == 5 && at(22) == 5 && !(at(1) & 2));
+		was = count();
+		usleep(1700000);
+		want(@"nothing is said after it", count() == was);
+		pull();
+		plug(1);
+		[pad beginSession];
+		usleep(700000);
+		want(@"a device without channels for the handles: the old way", !pad.cable && count() == was);
+		[pad endSession];
+		pull();
+		printf("cable done\n");
+		exit(0);
+	}];
+}
+
+// Started by hand, with a real DualSense on a USB cable and without a PS5. The controller's own motion sensor tells whether the handles
+// move, so it should lie on a table.
+- (void)sensetest {
+	Gamepad *pad = self.pad;
+	gInPad = kAudioObjectSystemObject;
+	[self keepPad];
+	GCController.shouldMonitorBackgroundEvents = YES;
+	pad.log = ^(NSString *s) { printf("     %s\n", s.UTF8String); };
+	self.player.delay = 0.1;
+	__block _Atomic int l = 0, r = 0; // how strong the tone is in the two handles
+	__block _Atomic double first = 0; // when it began
+	[NSThread detachNewThreadWithBlock:^{
+		int was = 0;
+		for (double t = CACurrentMediaTime();; t += 0.01) {
+			double w = t - CACurrentMediaTime();
+			if (w > 0) usleep(w * 1e6);
+			int left = l, right = r;
+			int16_t pcm[60];
+			for (int i = 0; i < 30; i++) pcm[i * 2] = left * sin(i * M_PI / 15), pcm[i * 2 + 1] = right * sin(i * M_PI / 15); // 100 Hz
+			if (left + right && !was) first = CACurrentMediaTime();
+			was = left + right;
+			[pad haptics:(void *)pcm size:sizeof pcm];
+		}
+	}];
+	// How much the controller trembles, in g: from one reading to the next. `over`: when it went over that for the first time
+	double (^shake)(double, double, double *) = ^(double sec, double over, double *when) {
+		double sum = 0, end = CACurrentMediaTime() + sec;
+		int n = 0;
+		for (GCAcceleration a = pad.current.motion.acceleration, b; CACurrentMediaTime() < end; a = b, n++) {
+			usleep(4000);
+			b = pad.current.motion.acceleration;
+			double d = pow(a.x - b.x, 2) + pow(a.y - b.y, 2) + pow(a.z - b.z, 2);
+			if (when && !*when && sqrt(d) > over) *when = CACurrentMediaTime();
+			sum += d;
+		}
+		return sqrt(sum / n);
+	};
+	void (^end)(NSString *) = ^(NSString *s) {
+		printf("%s\n", s.UTF8String);
+		[pad endSession];
+		usleep(300000);
+		exit(0);
+	};
+	[NSThread detachNewThreadWithBlock:^{
+		for (int i = 0; i < 100 && !pad.isDualSense; i++) usleep(50000);
+		if (!pad.isDualSense) end(@"FAIL no DualSense is connected");
+		[pad beginSession];
+		for (int i = 0; i < 160 && !pad.cable; i++) usleep(50000);
+		if (!pad.cable) end(@"FAIL the cable is not used, the lines above tell why");
+		AudioObjectID d = padSound();
+		printf("%s, macOS turns it down by %.0f dB\n", nameOfDevice(d).UTF8String, -quieter(d, 3));
+		usleep(700000);
+		double rest = shake(1, 0, NULL), least = MAX(rest * 3, 0.01);
+		__block BOOL ok = YES;
+		void (^want)(NSString *, double) = ^(NSString *n, double g) {
+			printf("%s %s: %.3f g\n", g > least ? "ok  " : "FAIL", n.UTF8String, g);
+			fflush(stdout);
+			ok &= g > least;
+		};
+		printf("     at rest: %.3f g, felt from %.3f g\n", rest, least);
+		double when = 0;
+		l = 16000;
+		shake(0.6, least, &when);
+		want([NSString stringWithFormat:@"left handle, %.0f ms after the signal came, the delay is 100", when ? (when - first) * 1000 : 0],
+		     shake(0.5, 0, NULL));
+		l = 0;
+		r = 16000;
+		usleep(400000);
+		want(@"right handle", shake(0.5, 0, NULL));
+		r = 0;
+		usleep(400000);
+		printf("     silence: %.3f g\n", shake(0.5, 0, NULL));
+		ChiakiEvent e = {.type = CHIAKI_EVENT_RUMBLE, .rumble = {.left = 160, .right = 160}};
+		[pad event:&e];
+		usleep(400000);
+		want(@"plain rumble, as in PS4 games", shake(0.5, 0, NULL));
+		e.rumble.left = e.rumble.right = 0;
+		[pad event:&e];
+		l = r = 16000;
+		usleep(600000);
+		want(@"both handles, straight after it", shake(0.5, 0, NULL));
+		usleep(2000000); // from here on the controller hears from us only once a second
+		pad.current.light.color = [[GCColor alloc] initWithRed:0 green:1 blue:0];
+		usleep(60000);
+		printf("     macOS has just set the light: %.3f g\n", shake(0.15, 0, NULL));
+		usleep(1200000);
+		want(@"and a moment later", shake(0.5, 0, NULL));
+		l = r = 0;
+		GCDualSenseGamepad *g = (GCDualSenseGamepad *)pad.current.extendedGamepad;
+		void (^modes)(const char *) = ^(const char *s) {
+			usleep(300000);
+			printf("     %s: L2 mode %ld, R2 mode %ld\n", s, (long)g.leftTrigger.mode, (long)g.rightTrigger.mode);
+		};
+		modes("free triggers");
+		e = (ChiakiEvent){.type = CHIAKI_EVENT_TRIGGER_EFFECTS};
+		e.trigger_effects.type_left = 0x21;
+		e.trigger_effects.type_right = 0x25;
+		memcpy(e.trigger_effects.left, (uint8_t[]){0xfc, 3, 0xff, 0xff, 0xff, 0x3f}, 6); // resistance from the third of ten zones
+		memcpy(e.trigger_effects.right, (uint8_t[]){0x24, 0, 7}, 3);                     // a shot between the third and the sixth
+		[pad event:&e];
+		modes("for five seconds L2 is stiff and R2 clicks like a gun");
+		usleep(5000000);
+		end(ok ? @"dualsense ok" : @"dualsense done");
 	}];
 }
 

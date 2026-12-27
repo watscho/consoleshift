@@ -85,7 +85,8 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	int _presses;                          // so that an old timer does not end a new press
 	int _voiceAll, _voiceSent, _voicePeak; // for the log
 	// speakers and microphones
-	NSString *_silent; // the chosen output that is connected but does not play
+	NSString *_silent; // the output that is connected but does not play
+	NSString *_before; // where macOS sent the sound before it chose a controller
 	BOOL _plugged[2];  // the chosen output and microphone were connected when we looked last
 	// messages, recording and the mini window
 	int _recTick;
@@ -195,6 +196,9 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)padCame:(BOOL)came;
 - (void)togglePad:(id)x;
 - (void)togglePadFx:(id)x;
+- (NSString *)feelText;
+- (void)cableCame;
+- (BOOL)tellQuiet;
 - (void)tapPS:(id)x;
 - (void)padInfo:(id)x;
 @end
@@ -233,6 +237,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 // App+Devices.m: which speakers and which microphone
 @interface App (Devices)
 - (void)startDevices;
+- (NSString *)connected:(BOOL)in;
 - (void)useDevices;
 - (void)devicesChanged;
 - (void)noSound;
@@ -398,6 +403,8 @@ void closeVoice(void); // before gSession is gone
 - (void)sharptest:(NSString *)file out:(NSString *)png;
 - (void)typetest:(NSString *)file out:(NSString *)png;
 - (void)mictest:(NSString *)file out:(NSString *)png;
+- (void)cabletest;
+- (void)sensetest;
 - (void)hintSides:(NSString *)png;
 - (void)hinttest:(NSString *)file net:(NSString *)net press:(NSString *)press out:(NSString *)png;
 - (void)rectest:(NSString *)file out:(NSString *)png;
