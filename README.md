@@ -17,7 +17,7 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
 - **Controller:** a DualSense connected to the Mac works with its sticks, touchpad, motion, vibration and adaptive triggers. With a USB cable
   the vibration is felt the way the PS5 sends it, and in full screen over Bluetooth too. Other controllers that macOS supports work too,
   without the DualSense effects.
-- **Keyboard and mouse:** ready-made keys for GTA, Red Dead Redemption 2, Cyberpunk 2077, Elden Ring and other games. Change any of them
+- **Keyboard and mouse:** ready-made keys for more than 60 games, from GTA and Elden Ring to God of War and Skyrim. Change any of them
   on a drawing of the controller, make your own profile, or save one to a file for a friend. In GTA VI the keys change to driving by
   themselves when you get into a car.
 - **Typing:** when the PS5 asks for text, type it on the Mac.

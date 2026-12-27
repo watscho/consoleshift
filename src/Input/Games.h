@@ -9,3 +9,4 @@ typedef struct {
 
 extern const Game GAMES[]; // the first one is the default
 extern const int GAME_COUNT;
+#define GAME_TOP 12 // so many come first in the lists, then the user's own ones, then the other games by name

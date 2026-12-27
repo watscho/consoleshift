@@ -134,11 +134,76 @@ only, take the tick off **Keyboard → Driving Keys in a Car**. In the other gam
 | Classic | Arrows are the D-pad, W △, A □, S ✕, D ○, Q L1, E R1, Z L2, C R2. I J K L are the left stick |
 | No Mouse | W A S D move, arrows look, J K L I are □ ✕ ○ △ |
 
+Below them in the list are more games, by name:
+
+| Game | Worth knowing |
+|---|---|
+| Alan Wake 2 | E is the flashlight, the middle button or Q makes it brighter. Tab and M both press the touchpad |
+| Assassin's Creed Mirage | Hold the left button for a heavy attack. G throws a tool while you aim |
+| Assassin's Creed Shadows | G is the heavy attack and shoots, on a computer the heavy attack is Shift + click |
+| Assassin's Creed Valhalla | R is the heavy attack and shoots the bow. The raven is on ↑ |
+| Atomic Heart | Hold Q and press E for the second skill. Press F twice and hold it to scan |
+| Batman: Arkham Knight | Two layouts, On Foot and Batmobile. Left Option aims a gadget and Control fires it. For tank fights press T and hold Option: Control is the cannon, F the gun |
+| Black Myth: Wukong | Hold E and press a mouse button, Control or Space for spells. For the game's own controls of Type A |
+| Borderlands 3 | Two layouts. E and R are the same button |
+| Borderlands 4 | Two layouts. H heals, because T switches the layout. Hold Z to ping |
+| Clair Obscur: Expedition 33 | In a battle F parries, Q dodges, E is for skills, R for items, C skips the turn |
+| Control | Hold F to interact, tap it to change the weapon |
+| Dark Souls III | Shift is the strong attack, on a computer it is Shift + click. X jumps while you run |
+| Days Gone | Two layouts. Tab rolls and H is the flashlight. The map is a swipe on the touchpad, which needs a controller |
+| Dead Island 2 | Option and Q together are the special attack, Shift and E together Fury |
+| Dead Space | The left button stomps, Space hits |
+| Death Stranding | Two layouts. The right button leans to the left, the left one to the right |
+| DOOM Eternal | Hold Q for the weapon wheel, tap it for the last weapon |
+| Dying Light 2 | Hold H to heal. Both mouse buttons together kick. X looks back |
+| F1 25 | F is DRS and the pit limiter, Space and Shift change gears, R looks back |
+| Fallout 4 | Hold Option for a grenade. Hold V to build in a settlement |
+| Far Cry 6 | Two layouts. Hold E to interact and Z to heal. Control opens the parachute |
+| Forza Horizon 5 | Space is the handbrake, R rewinds, Q is □, which activates things |
+| Ghost of Tsushima | The bow shoots with E, not with a click. The Guiding Wind is a swipe on the touchpad, which needs a controller |
+| God of War | Aim with Control: the right button is the heavy attack, as on a computer |
+| God of War Ragnarök | The same. Hold Q and press 3 to turn around |
+| Helldivers 2 | Two layouts. Hold Control and enter the codes with the arrows, not with W A S D |
+| Horizon Forbidden West | The middle button or T is the light attack. The left button shoots and is the heavy one |
+| Horizon Zero Dawn | R or the middle button is the light attack. The left button shoots and is the heavy one |
+| Indiana Jones and the Great Circle | F is the whip, V blocks, R pushes |
+| It Takes Two | V runs, on a computer it is Caps Lock |
+| Kingdom Come: Deliverance II | Hold I for the torch and M for the visor |
+| Lies of P | Q jumps while you run, on a computer it is Space |
+| Mafia: Definitive Edition | Two layouts. Hold E to get in and out. L is the speed limiter, H the horn |
+| Marvel's Spider-Man, Miles Morales | Shift swings and runs. Shift and the right button together zip to a point. As Miles hold Q for venom |
+| Metro Exodus | Hold Z, then E is the backpack, 1 the binoculars, Space the lighter, Control the night vision |
+| Monster Hunter Wilds | Two layouts, Melee and Bow and Bowgun. In Melee hold Option for the Focus Mode |
+| Need for Speed Unbound | Shift is the nitro, Space the handbrake, O and L change gears |
+| No Man's Sky | Two layouts, On Foot and Ship. In the ship the arrows steer and the mouse only looks around |
+| Ratchet & Clank: Rift Apart | Hold E for the weapon wheel |
+| Resident Evil 4 | Hold S and press Q to turn around |
+| Resident Evil Village | The same |
+| Returnal | The game tells half a press of L2 from a full one, and a mouse button is always a full one. So the right button is likely to be the second fire and not the aim |
+| Rocket League | W and S are the pedals, E and Q tilt the car in the air |
+| S.T.A.L.K.E.R. 2 | Hold Tab, then R changes the ammunition and H the fire mode |
+| Sekiro | Both mouse buttons together are the combat art |
+| Skyrim | Option runs and Shift walks. Tab opens the map, items and magic |
+| Split Fiction | Control and Q are the same button: down and cancel |
+| Star Wars Jedi: Survivor | 3 is the cable, on a computer it is E |
+| Star Wars Outlaws | Two layouts, On Foot and Speeder. In the ship use On Foot. Hold R to reload |
+| Stellar Blade | Hold Control and press F to shoot. Hold E or Option with an attack for skills |
+| Terraria | Esc opens the inventory, P pauses the game |
+| The Crew Motorfest | Shift is the nitro, Space the handbrake, R rewinds |
+| The Last of Us Part I | Hold Q to listen. While you aim, R shoots too |
+| The Last of Us Part II | Tap Shift to dodge, hold it to run |
+| Uncharted: Legacy of Thieves | Two layouts. The game has no button to run. Shift rolls and takes cover |
+
 To see all keys of a profile, open its drawing: **⌘,**.
 
-The keys come from published lists for the PC and PS5 versions and have not been tried in every game. If one is wrong, change it, and tell us.
+The keys come from published lists for the PC and PS5 versions and have not been tried in every game, those of the second table in none. For
+Borderlands 4, Dead Space, Forza Horizon 5, Horizon Forbidden West, Kingdom Come: Deliverance II, Monster Hunter Wilds and The Crew Motorfest we
+found few lists or only those of another version, so expect a wrong key there sooner. If one is wrong, change it, and tell us.
 
-Some online games treat a keyboard that acts as a controller as cheating. Check the rules of the game before you use this in competitive matches.
+A key can press the touchpad, but not swipe on it or choose its left or right half. Where a game asks for that, use a controller.
+
+Some online games treat a keyboard that acts as a controller as cheating, so there are no ready-made keys for competitive shooters. Check the rules
+of the game before you use this in matches against others.
 
 ### Change the keys
 
@@ -204,7 +269,8 @@ The mouse wheel, or two fingers on the trackpad, are four more keys: **Scroll Up
 any button like a key. One notch of the wheel is one press, and so is one swipe. If you keep sliding, more presses follow, up to five a second. Up is
 away from you, whatever **Natural scrolling** is set to in macOS.
 
-Of the ready-made profiles only Minecraft uses scrolling.
+In Minecraft the wheel goes along the hotbar. These profiles use it too, mostly to change weapons or items: Atomic Heart, Borderlands 3 and 4,
+Dark Souls III, Days Gone, Dead Island 2, Far Cry 6, S.T.A.L.K.E.R. 2, Star Wars Outlaws, Terraria and both parts of The Last of Us.
 
 ### Share your keys
 

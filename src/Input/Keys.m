@@ -498,12 +498,12 @@ static int at(Map *m, NSString *a, int i) {
 #pragma mark Profiles
 
 - (NSArray *)profiles {
-	NSMutableArray *a = [NSMutableArray new], *own = [NSMutableArray new];
-	for (int i = 0; i < GAME_COUNT; i++) [a addObject:@(GAMES[i].id)];
+	NSMutableArray *top = [NSMutableArray new], *own = [NSMutableArray new], *rest = [NSMutableArray new];
+	for (int i = 0; i < GAME_COUNT; i++) [i < GAME_TOP ? top : rest addObject:@(GAMES[i].id)];
 	for (NSString *p in _all)
 		if ([self isOwn:p]) [own addObject:p];
 	[own sortUsingComparator:^(NSString *x, NSString *y) { return [[self nameOf:x] localizedStandardCompare:[self nameOf:y]]; }];
-	return [a arrayByAddingObjectsFromArray:own];
+	return [[top arrayByAddingObjectsFromArray:own] arrayByAddingObjectsFromArray:rest];
 }
 - (NSString *)nameOf:(NSString *)p {
 	return game(p) ? @(game(p)->name) : _all[p][@"name"];

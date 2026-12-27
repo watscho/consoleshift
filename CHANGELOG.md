@@ -5,6 +5,9 @@
 - **The PS5's own vibration over Bluetooth, in full screen.** Until now that needed a USB cable, and without one ConsoleShift only told the two motors
   how strong to be. In full screen macOS turns on its Game Mode, and only then Bluetooth is quick enough for the vibration as the PS5 sends it. In a
   window everything stays as it was
+- **Ready-made keys for 55 more games,** among them God of War, The Last of Us, Horizon, Ghost of Tsushima, Assassin's Creed, Resident Evil, Skyrim and
+  Forza Horizon 5. They come from published lists and were not tried in the games. In the list they follow your own profiles, and ⌘1 to ⌘9 stay
+  where they were. [All games](docs/controls.md#ready-made-profiles)
 
 ## 0.16.0
 

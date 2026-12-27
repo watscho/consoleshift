@@ -1,4 +1,5 @@
 #import "KeysEditor.h"
+#import "Games.h"
 #import "Trackpad.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -221,13 +222,11 @@ static void words(NSString *t, double x, double y, double size, NSColor *c, doub
 
 void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	[m removeAllItems];
-	BOOL own = NO;
+	BOOL own = NO; // the last one was the user's own
 	int n = 0;
 	for (NSString *p in k.profiles) {
-		if (!own && [k isOwn:p]) {
-			own = YES;
-			[m addItem:NSMenuItem.separatorItem];
-		}
+		if (n >= GAME_TOP && (n == GAME_TOP || own != [k isOwn:p])) [m addItem:NSMenuItem.separatorItem];
+		own = [k isOwn:p];
 		n++;
 		NSMenuItem *i = [m addItemWithTitle:[k nameOf:p]
 		                             action:pick
@@ -298,7 +297,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 - (void)sync {
 	if (!_w) return;
 	fillProfiles(_game.menu, _k, self, @selector(pick:), NO);
-	[_game selectItemAtIndex:[_k.profiles indexOfObject:_k.profile] + ([_k isOwn:_k.profile] ? 1 : 0)]; // a line above the user's own
+	[_game selectItemAtIndex:[_game indexOfItemWithRepresentedObject:_k.profile]];
 	NSArray *names = _k.layouts;
 	_seg.segmentCount = names.count;
 	for (int i = 0; i < (int)names.count; i++) [_seg setLabel:names[i] forSegment:i];

@@ -2269,6 +2269,15 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	want([NSString stringWithFormat:@"%d ready-made profiles have a key for every button %@", (int)k.profiles.count,
 	                                [empty componentsJoinedByString:@"; "]],
 	     !empty.count);
+	NSMutableString *withN = [NSMutableString new]; // docs/controls.md offers N for talking, and that key gives way to those of the game
+	for (NSString *p in k.profiles) {
+		[k choose:p];
+		for (int l = 0; l < (int)k.layouts.count; l++)
+			for (NSString *a in Keys.actions)
+				for (int n = 0; n < 2; n++)
+					if ([[Keys nameOf:[k code:a slot:n layout:l]] isEqual:@"N"]) [withN appendFormat:@" %@", k.title];
+	}
+	want([@"N is free in every ready-made profile" stringByAppendingString:withN], !withN.length);
 	int wrong = 0;
 	for (int i = 0; i < GAME_COUNT; i++) // a typo in the table would silently leave a button without its key
 		for (int l = 0; l < 2 && GAMES[i].layout[l].keys; l++) {
@@ -2285,6 +2294,15 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 			}
 		}
 	want(@"every line of the table is understood", !wrong);
+	NSMutableSet *ids = [NSMutableSet new], *called = [NSMutableSet new];
+	BOOL sorted = YES;
+	for (int i = 0; i < GAME_COUNT; i++) {
+		[ids addObject:@(GAMES[i].id)];
+		[called addObject:@(GAMES[i].name)];
+		sorted &= i <= GAME_TOP || [@(GAMES[i - 1].name) localizedStandardCompare:@(GAMES[i].name)] == NSOrderedAscending;
+	}
+	want(@"every game is there once, the others are sorted by name",
+	     (int)ids.count == GAME_COUNT && (int)called.count == GAME_COUNT && sorted);
 	NSMenuItem *third = [self.gameMenu itemAtIndex:2];
 	[NSApp sendAction:third.action to:third.target from:third];
 	want([NSString stringWithFormat:@"⌘%@ in the menu: %@", third.keyEquivalent, k.title],
@@ -2302,8 +2320,9 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 		     [next code:@"o" slot:0 layout:0] == 15;
 	     }));
 	[k rename:@"Night City"];
-	want(@"renamed and listed last",
-	     [[k nameOf:k.profiles.lastObject] isEqual:@"Night City"] && [self.homeGame.titleOfSelectedItem isEqual:@"Night City"]);
+	want(@"renamed, listed after the first games and before the others",
+	     [[k nameOf:k.profiles[GAME_TOP]] isEqual:@"Night City"] && [self.homeGame.titleOfSelectedItem isEqual:@"Night City"] &&
+	         [self.gameMenu itemAtIndex:GAME_TOP].separatorItem && [self.gameMenu itemAtIndex:GAME_TOP + 2].separatorItem);
 	[k reset:0];
 	want(@"reset gives the keys of the game it was made from", [k code:@"o" slot:0 layout:0] == 15);
 	[k remove];
@@ -3261,15 +3280,28 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	for (NSURL *u in @[ good, junk, other ]) [NSFileManager.defaultManager removeItemAtURL:u error:nil];
 	want(@"removed again", k.profiles.count == had && [k.profile isEqual:@"gta6"]);
 	NSMutableString *tight = [NSMutableString new];
+	double right = -1e9; // how far the row above the drawing goes, from the right edge
 	for (NSString *p in k.profiles) {
 		[k choose:p];
 		for (int l = 0; l < (int)k.layouts.count; l++) {
 			k.layout = l;
 			[ed sync];
 			if (overlaps().length) [tight appendFormat:@"%@: %@", k.title, overlaps()];
+			NSView *seg = [ed valueForKey:@"_seg"], *all = ed.window.contentView;
+			[all layoutSubtreeIfNeeded];
+			right = MAX(right, NSMaxX([seg convertRect:seg.bounds toView:all]) - NSMaxX(all.bounds));
 		}
 	}
 	want([@"every ready-made profile fits the picture " stringByAppendingString:tight], !tight.length);
+	[self.win.contentView layoutSubtreeIfNeeded];
+	NSView *row = self.homeGame.superview, *card = row.superview;
+	double over = NSMaxX([row convertRect:row.bounds toView:card]) - NSMaxX(card.bounds);
+	want([NSString
+	         stringWithFormat:@"the longest names fit: %.0f points left in the settings window, %.0f on the first screen, list %.0f wide",
+	                          -right, -over, NSWidth(self.homeGame.frame)],
+	     right <= -12 && over <= 0 && NSWidth(self.homeGame.frame) >= self.homeGame.fittingSize.width - 1);
+	[k choose:@"nomouse"];
+	[ed sync];
 	want(@"no switch where there is one layout", [[ed valueForKey:@"_seg"] isHidden] && cap(@"layout").hidden);
 	[k choose:@"gta6"];
 	[ed.window close];
