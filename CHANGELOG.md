@@ -58,7 +58,7 @@
 - Type on the PS5 with the Mac's keyboard: when the console asks for text, a field appears over the picture. Use Controller (Esc) brings the
   PS5's own keyboard back. To switch it off, use Keyboard → Type Text on the PS5
 - The Mac's microphone in the PS5's voice chat (⌘T), with a button over the picture. It is off at every start. On a real PS5 the
-  level meter showed the voice and the button muted it. A chat with other people has not been tried yet
+  level meter showed the voice and the button muted it
 - Sharper Picture (⌘E): clearer letters and edges when the window is larger than the PS5's 1080p. Off until you turn it on
 - The Share button and ⇧⌘S open the macOS share menu for the last screenshot, recording or clip. Videos go out as a lighter 720p copy
 - Choose how much to keep in memory for ⇧⌘R: 15 or 30 seconds, one or two minutes, or nothing

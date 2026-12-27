@@ -20,8 +20,7 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
   on a drawing of the controller, make your own profile, or save one to a file for a friend. In GTA VI the keys change to driving by
   themselves when you get into a car.
 - **Typing:** when the PS5 asks for text, type it on the Mac.
-- **Voice chat:** talk with the Mac's microphone. One button turns it on and off. The PS5 hears the voice, but a chat with other people has
-  not been tried yet.
+- **Voice chat:** talk with the Mac's microphone. One button turns it on and off.
 - **Capture:** screenshots, recording, saving the last moment after something great has already happened, and sharing it.
 - **Connection numbers:** frames, speed and losses in a corner of the picture (⌘I), to see whether the network keeps up. More of them with ⇧⌘I.
 - **Mini window:** a small picture that stays on top while you do something else.
