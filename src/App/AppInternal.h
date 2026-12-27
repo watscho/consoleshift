@@ -66,6 +66,9 @@ double cutOff(CGSize place);
 	int _state; // 200 on, 620 rest mode, 0 not found
 	int _misses, _expect;
 	double _expectEnd, _lastWake, _wokeAt;
+	NSAlert *_endAsk; // the question about rest mode at the end
+	BOOL _leaveOn;    // its answer: quit and leave the PS5 on
+	double _quitRest; // since when the app waits for rest mode to quit, 0: it does not
 	double _nextPoll; // while the window is closed
 	id _waiting;      // keeps macOS from slowing us down until the PS5 is on or asleep
 	NSString *_read;  // the message that was on screen when the window closed
@@ -366,7 +369,15 @@ void closeVoice(void); // before gSession is gone
 - (void)turnOn:(id)x;
 - (void)rest:(id)x;
 - (void)restNow;
+- (void)restAndQuit;
+- (int)atEnd;
+- (void)pickEnd:(NSMenuItem *)i;
+- (BOOL)mayRest;
+- (void)endPlay:(void (^)(BOOL rest))then;
 @end
+enum { END_ASK, END_ON, END_REST }; // what to do with the PS5 when the user is done, saved by number
+void soon(void (^b)(void));
+BOOL macLeaves(NSAppleEventDescriptor *e); // the Mac itself wants the app to quit
 
 // App+MenuBar.m: the icon in the macOS menu bar
 @interface App (MenuBar)

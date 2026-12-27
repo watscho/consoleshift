@@ -27,7 +27,7 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
 - **Capture:** screenshots, recording, saving the last moment after something great has already happened, and sharing it.
 - **Connection numbers:** frames, speed and losses in a corner of the picture (⌘I), to see whether the network keeps up. More of them with ⇧⌘I.
 - **Mini window:** a small picture that stays on top while you do something else.
-- **Power:** see whether the PS5 is on, turn it on and put it in rest mode from the Mac.
+- **Power:** see whether the PS5 is on, turn it on and put it in rest mode from the Mac, also when you quit.
 - **Menu bar icon:** the same and connecting, without opening the window.
 - **Several PlayStation accounts** in one list.
 

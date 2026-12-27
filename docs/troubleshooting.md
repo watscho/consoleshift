@@ -50,6 +50,8 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 | What you see | What to do |
 |---|---|
 | The menu bar icon is missing | Look behind **«** in the menu bar, and check that **ConsoleShift → Show in Menu Bar** is on |
+| The question about rest mode comes every time | Tick **Do this every time** in it, or choose in **ConsoleShift → When You Finish Playing** |
+| The PS5 goes into rest mode when you quit | Choose **Leave the PS5 On** or **Ask About Rest Mode** in **ConsoleShift → When You Finish Playing** |
 | The app stays open after you close the window | That is the menu bar icon. Quit with ⌘Q, or [turn the icon off](getting-started.md#the-menu-bar-icon) |
 
 ## Picture and sound

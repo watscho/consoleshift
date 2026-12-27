@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released yet
+
+- **Rest mode when you finish playing.** Quit ConsoleShift or close its window while connected, and it asks whether to put the PS5 in rest mode too.
+  The app quits when the PS5 has got the command. If it cannot be reached, the app stays open and says so. To stop the question, tick
+  **Do this every time** or choose in **ConsoleShift → When You Finish Playing**. Going back to the accounts asks nothing, **Rest Mode…** is a button there
+
 ## 0.18.0
 
 - **Fill the Screen** (⇧⌘F, in the View menu): full screen without black bars on a MacBook and other screens of 16:10. About 5% of the picture is cut

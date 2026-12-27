@@ -69,6 +69,19 @@ If the connection is lost, the app connects again by itself.
 On the PS5 open **Settings → System → Power Saving → Features Available in Rest Mode** and turn on **Stay Connected to the Internet** and
 **Enable Turning On PS5 from Network**. This works from rest mode only, not when the console is switched off completely.
 
+## Rest mode when you finish
+
+Quit ConsoleShift or close its window while you are connected, and it asks about the PS5:
+
+- **Leave It On:** only the connection ends.
+- **Rest Mode:** the PS5 goes into rest mode, and ConsoleShift quits as soon as the PS5 has got the command. In rest mode the game stops for whoever is
+  playing. If the PS5 cannot be reached, ConsoleShift stays open and says so.
+- **Cancel:** you go on playing.
+
+With **Do this every time** ticked your answer counts from then on, without a question. To change it, choose in **ConsoleShift → When You Finish
+Playing**. When you go back to the accounts there is no question, because **Rest Mode…** is a button there. When you log out of the Mac or shut it
+down there is none either: the PS5 stays on, unless you chose rest mode for every time.
+
 ## The menu bar icon
 
 The controller in the macOS menu bar shows the state of the PS5: filled when it is on, an outline in rest mode, pale when the PS5 is not found, in

@@ -58,6 +58,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 - (void)disconnect:(id)x {
 	if (!atomic_load(&gRunning) || [self slip:@"Press ⌘L again to go back to the accounts"]) return;
 	atomic_store(&gWant, false);
+	_quitRest = 0;
 	[self say:@"Disconnecting…"];
 	self.cancelBtn.hidden = YES;
 }
@@ -157,8 +158,11 @@ NSString *refusal(uint32_t r, NSString *name) {
 			return;
 		}
 		[self stopMic];
-		if (atomic_exchange(&gRestSent, false)) [self expect:620];
-		[self showHome:msg];
+		BOOL quit = self->_quitRest > 0, sent = atomic_exchange(&gRestSent, false);
+		self->_quitRest = 0;
+		if (quit && sent) return [NSApp terminate:nil];
+		if (sent) [self expect:620];
+		[self showHome:msg ?: quit ? @"Couldn't put the PS5 in rest mode: no connection to it. ConsoleShift is still open." : nil];
 #ifdef CONSOLESHIFT_TESTS
 		if (self->_testShot) {
 			[self shot:self.win.contentView to:self->_testShot];

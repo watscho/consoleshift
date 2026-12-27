@@ -24,7 +24,7 @@
 | ⇧⌘H | The PS button |
 | ⌘N | Add an account |
 | ⌘L | Back to the account list. While you play with the keyboard, press it twice |
-| ⌘Q | Quit, also twice while you play with the keyboard. Closing the window leaves the menu bar icon |
+| ⌘Q | Quit, also twice while you play with the keyboard. Then a question about [rest mode](getting-started.md#rest-mode-when-you-finish). Closing the window leaves the menu bar icon |
 
 Connect with the account that the game is running under. The PS5 passes your keys and buttons on in the name of the account chosen in ConsoleShift, and a
 game started by another account does not react to them.

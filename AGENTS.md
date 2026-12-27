@@ -31,6 +31,7 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Account list screen | `src/App/App+Home.m` |
 | Add Account window, ID lookup, linking | `src/App/App+Pairing.m` |
 | Status, turning on, rest mode | `src/App/App+Power.m`, `src/Console/Discovery.m` |
+| Rest mode on quitting or closing the window | `endPlay:` and `restAndQuit` in `src/App/App+Power.m`, `applicationShouldTerminate:` in `src/App/App.m` |
 | Menus of the app | `src/App/App+Menu.m` |
 | Icon in the macOS menu bar | `src/App/App+MenuBar.m` |
 | Buttons over the picture | `src/App/App+Panel.m` |
@@ -116,6 +117,8 @@ decides itself).
 - `AVAssetReaderVideoCompositionOutput` gives a wrong first frame: black, or HDR without conversion. `Lighter` puts the second one in its place.
 - A view inside an open menu must not be replaced or removed: AppKit throws an exception. See `iconTop:`.
 - macOS slows down the timers of an app without windows. See `stayAwake`.
+- `terminate:` during a session waits inside itself for `finish:`, which comes over the main queue. Called from a block of that queue it waits in vain
+  and the app is killed after 4 seconds. Use `soon`.
 - macOS draws no frames in a covered window, so tests that count frames keep theirs on top. With the screen locked or off they fail.
 - In Low Power Mode macOS shows only every second frame in about half of the launches, so `delay` and `sharp` fail at random. Neither
   `beginActivity` nor the moment between two refreshes of the screen changes that. Why is not known, and a real session was not looked at.

@@ -509,6 +509,11 @@ int selfTestCommand(int argc, const char **argv) {
 		[self sharptest:args[2] out:args[3]];
 		return YES;
 	}
+	if ([args containsObject:@"--endtest"]) {
+		[win orderFrontRegardless];
+		[self endtest:args[2] out:args.count > 3 ? args[3] : nil];
+		return YES;
+	}
 	if ([args containsObject:@"--filltest"]) {
 		self.home.hidden = YES;
 		win.level = NSFloatingWindowLevel; // see --sharptest
@@ -6029,6 +6034,199 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		printf("sharp done\n");
 		fflush(stdout);
 		exit(bad);
+	}];
+}
+
+// Rest mode at the end of playing, with a session that is only pretended: no PS5 is contacted. The app can quit just once, so there are
+// three runs: "rest" also looks at everything before that, "on" and "mac" only at their own way out.
+- (void)endtest:(NSString *)way out:(NSString *)png {
+	_noLock = YES;
+	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
+	[u setBool:YES forKey:@"iconTold"];
+	void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL ok) {
+		printf("%s %s\n", ok ? "ok  " : "FAIL", n.UTF8String);
+		fflush(stdout);
+	};
+	void (^main)(void (^)(void)) = ^(void (^b)(void)) { dispatch_sync(dispatch_get_main_queue(), b); };
+	static atomic_int told; // rest commands that went out
+	void (^play)(BOOL) = ^(BOOL hears) {
+		main(^{
+			[self.win orderFrontRegardless];
+			self.home.hidden = YES;
+			self->_expect = 0;
+			atomic_store(&told, 0);
+			atomic_store(&gRest, false);
+			atomic_store(&gRestSent, false);
+			atomic_store(&gRunning, true);
+			atomic_store(&gWant, true);
+			atomic_store(&gConnected, true);
+		});
+		dispatch_async(self.ctl, ^{
+			for (BOOL go = YES; go; usleep(20000)) { // as in oneSession:
+				go = atomic_load(&gWant);
+				if (!atomic_exchange(&gRest, false)) continue;
+				atomic_store(&gRestSent, hears);
+				atomic_store(&gWant, false);
+				if (hears) told++;
+				usleep(300000);
+				break;
+			}
+			atomic_store(&gConnected, false);
+			[self finish:nil];
+		});
+	};
+	void (^over)(void) = ^{
+		for (int i = 0; i < 100 && atomic_load(&gRunning); i++) usleep(50000);
+		usleep(200000);
+	};
+	BOOL (^asks)(void) = ^{
+		__block BOOL yes = NO;
+		usleep(500000);
+		main(^{
+			yes = self->_endAsk && self.win.attachedSheet == self->_endAsk.window;
+			if (getenv("CONSOLESHIFT_QUIET")) self.win.attachedSheet.alphaValue = 0;
+		});
+		return yes;
+	};
+	void (^answer)(NSModalResponse, BOOL) = ^(NSModalResponse r, BOOL always) {
+		main(^{
+			self->_endAsk.suppressionButton.state = always;
+			if (self.win.attachedSheet) [self.win endSheet:self.win.attachedSheet returnCode:r];
+		});
+		usleep(500000);
+	};
+	void (^quit)(void) = ^{ soon(^{ [NSApp terminate:nil]; }); };
+	void (^shut)(void) = ^{ soon(^{ [self.win performClose:nil]; }); };
+	BOOL (^open)(void) = ^{
+		__block BOOL yes;
+		main(^{ yes = self.win.visible; });
+		return yes;
+	};
+	[NSNotificationCenter.defaultCenter
+	    addObserverForName:NSApplicationWillTerminateNotification
+	                object:nil
+	                 queue:nil
+	            usingBlock:^(NSNotification *n) {
+		            BOOL rest = ![way isEqual:@"on"];
+		            want(@"the connection is over before the app quits", !atomic_load(&gRunning) && !atomic_load(&gConnected));
+		            want(rest ? @"the PS5 was put in rest mode" : @"the PS5 was left on", told == rest);
+		            printf("quit done\n");
+		            fflush(stdout);
+	            }];
+	[NSThread detachNewThreadWithBlock:^{
+		if ([way isEqual:@"mac"]) { // the user logs out
+			main(^{ [u setInteger:END_REST forKey:@"atEnd"]; });
+			play(YES);
+			soon(^{
+				NSAppleEventDescriptor *e = [NSAppleEventDescriptor appleEventWithEventClass:kCoreEventClass
+				                                                                     eventID:kAEQuitApplication
+				                                                            targetDescriptor:NSAppleEventDescriptor.currentProcessDescriptor
+				                                                                    returnID:kAutoGenerateReturnID
+				                                                               transactionID:kAnyTransactionID];
+				[e setAttributeDescriptor:[NSAppleEventDescriptor descriptorWithEnumCode:kAELogOut] forKeyword:kAEQuitReason];
+				want(@"the reason is understood", macLeaves(e));
+				[e sendEventWithOptions:NSAppleEventSendNoReply timeout:5 error:nil];
+			});
+			return;
+		}
+		if ([way isEqual:@"on"]) {
+			play(YES);
+			quit();
+			want(@"quitting asks about rest mode", asks());
+			answer(NSAlertFirstButtonReturn, NO);
+			return;
+		}
+		__block NSMenu *ways;
+		main(^{
+			[self startIcon];
+			for (NSMenuItem *i in [NSApp.mainMenu itemAtIndex:0].submenu.itemArray)
+				if ([i.title isEqual:@"When You Finish Playing"]) ways = i.submenu;
+		});
+		NSString * (^ticked)(void) = ^{
+			NSMutableArray *l = [NSMutableArray new];
+			main(^{
+				for (NSMenuItem *i in ways.itemArray) {
+					[self validateMenuItem:i];
+					if (i.state) [l addObject:i.title];
+				}
+			});
+			return [l componentsJoinedByString:@", "];
+		};
+		void (^pick)(int) = ^(int n) { main(^{ [self pickEnd:ways.itemArray[n]]; }); };
+		main(^{
+			want(@"with no connection the app quits at once", [self applicationShouldTerminate:NSApp] == NSTerminateNow);
+			for (NSNumber *why in @[ @(kAELogOut), @(kAEReallyLogOut), @(kAERestart), @(kAEShutDown), @(kAEQuitAll), @0 ]) {
+				NSAppleEventDescriptor *e = [NSAppleEventDescriptor appleEventWithEventClass:kCoreEventClass
+				                                                                     eventID:kAEQuitApplication
+				                                                            targetDescriptor:nil
+				                                                                    returnID:kAutoGenerateReturnID
+				                                                               transactionID:kAnyTransactionID];
+				if (why.intValue)
+					[e setAttributeDescriptor:[NSAppleEventDescriptor descriptorWithEnumCode:why.unsignedIntValue]
+					               forKeyword:kAEQuitReason];
+				BOOL mac = why.unsignedIntValue != kAEQuitAll && why.intValue;
+				want(mac ? @"the Mac wants the app to quit" : @"the user wants it to quit", macLeaves(e) == mac);
+			}
+			want(@"and with no event at all", !macLeaves(nil));
+		});
+		want([@"in the menu at the start: " stringByAppendingString:ticked()], [ticked() isEqual:@"Ask About Rest Mode"]);
+
+		play(YES);
+		quit();
+		want(@"quitting while connected asks about rest mode", asks());
+		main(^{ [self shot:self->_endAsk.window.contentView to:png]; });
+		quit();
+		want(@"asked once, also when Command-Q is pressed again", asks());
+		answer(NSAlertThirdButtonReturn, YES);
+		want(@"Cancel: the game goes on, and nothing is remembered", gRunning && gWant && !gRest && !told && [ticked() hasPrefix:@"Ask"]);
+		shut();
+		want(@"closing the window asks too", asks() && open());
+		answer(NSAlertFirstButtonReturn, NO);
+		over();
+		want(@"Leave It On: the window is closed, the PS5 stays on", !open() && !gRunning && !told && !self->_expect);
+
+		play(YES);
+		shut();
+		want(@"and asks again the next time", asks());
+		answer(NSAlertSecondButtonReturn, NO);
+		over();
+		want(@"Rest Mode: the window is closed, the PS5 goes to rest", !open() && !gRunning && told == 1 && self->_expect == 620);
+
+		play(YES);
+		atomic_store(&gConnected, false);
+		shut();
+		want(@"while still connecting there is no question", !asks());
+		over();
+		want(@"the window just closes", !open() && !gRunning && !told);
+
+		play(NO);
+		quit();
+		want(@"quitting, but the PS5 will not hear the command", asks());
+		answer(NSAlertSecondButtonReturn, YES);
+		over();
+		main(^{
+			want([@"the app stays and says: " stringByAppendingString:self.homeMsg.stringValue],
+			     !self.home.hidden && !self.homeMsg.hidden && [self.homeMsg.stringValue hasPrefix:@"Couldn't put the PS5 in rest mode"]);
+		});
+		want([@"Do this every time: " stringByAppendingString:ticked()], [ticked() isEqual:@"Put the PS5 in Rest Mode"]);
+
+		play(YES);
+		shut();
+		want(@"now it happens without a question", !asks());
+		over();
+		want(@"the window is closed, the PS5 goes to rest", !open() && told == 1);
+		pick(END_ON);
+		play(YES);
+		shut();
+		want([ticked() stringByAppendingString:@": no question either"], !asks() && [ticked() isEqual:@"Leave the PS5 On"]);
+		over();
+		want(@"the window is closed, the PS5 stays on", !open() && !told);
+
+		pick(END_ASK);
+		play(YES);
+		quit();
+		want(@"asked again after choosing it in the menu", asks());
+		answer(NSAlertSecondButtonReturn, NO);
 	}];
 }
 

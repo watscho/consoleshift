@@ -19,6 +19,15 @@
 	[m addItem:NSMenuItem.separatorItem];
 	[m addItemWithTitle:@"Turn On PS5" action:@selector(turnOn:) keyEquivalent:@""].target = self;
 	[m addItemWithTitle:@"Put PS5 in Rest Mode…" action:@selector(rest:) keyEquivalent:@""].target = self;
+	NSMenuItem *en = [m addItemWithTitle:@"When You Finish Playing" action:nil keyEquivalent:@""];
+	en.subtitle = @"When you quit or close the window while connected";
+	en.submenu = [NSMenu new];
+	NSArray *ways = @[ @"Ask About Rest Mode", @"Leave the PS5 On", @"Put the PS5 in Rest Mode" ];
+	for (NSString *t in ways) {
+		NSMenuItem *i = [en.submenu addItemWithTitle:t action:@selector(pickEnd:) keyEquivalent:@""];
+		i.target = self;
+		i.tag = [ways indexOfObject:t]; // END_ASK, END_ON, END_REST
+	}
 	[m addItem:NSMenuItem.separatorItem];
 	NSMenuItem *ic = [m addItemWithTitle:@"Show in Menu Bar" action:@selector(toggleIcon:) keyEquivalent:@""];
 	ic.target = self;
@@ -154,6 +163,7 @@
 	}
 	if (i.action == @selector(pickPreset:)) return [self checkPreset:i];
 	if (i.action == @selector(toggleIcon:)) i.state = self.icon != nil;
+	if (i.action == @selector(pickEnd:)) i.state = i.tag == [self atEnd];
 	if (i.action == @selector(toggleTyping:)) i.state = [self canType];
 	if (i.action == @selector(toggleSharp:)) i.state = self.player.sharp;
 	if (i.action == @selector(toggleFill:)) {

@@ -218,10 +218,22 @@ double cutOff(CGSize z) {
 		[NSApp terminate:nil];
 		return NO;
 	}
+	if ([self mayRest] && [self atEnd] != END_ON) {
+		[self endPlay:^(BOOL rest) {
+			rest ? [self restNow] : [self disconnect:nil];
+			[self leaveWindow];
+			[self.win close];
+		}];
+		return NO;
+	}
 	if (!atomic_load(&gRest) && !atomic_load(&gRestSent)) [self disconnect:nil]; // going to rest mode continues without the window
+	[self leaveWindow];
+	return YES;
+}
+
+- (void)leaveWindow {
 	_read = self.homeMsg.stringValue;
 	[self tellIcon];
-	return YES;
 }
 
 - (void)windowWillClose:(NSNotification *)n {
@@ -233,8 +245,23 @@ double cutOff(CGSize z) {
 }
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a {
+	BOOL told = _leaveOn, mac = macLeaves(NSAppleEventManager.sharedAppleEventManager.currentAppleEvent);
+	_leaveOn = NO;
 	if (!atomic_load(&gRunning)) return NSTerminateNow;
-	if ([self slip:@"Press ⌘Q again to quit"]) return NSTerminateCancel;
+	if (!mac && [self slip:@"Press ⌘Q again to quit"]) return NSTerminateCancel;
+	if (!told && [self mayRest] && [self atEnd] != END_ON) {
+		if (!mac) {
+			soon(^{
+				[self endPlay:^(BOOL rest) {
+					if (rest) return [self restAndQuit];
+					self->_leaveOn = YES;
+					[NSApp terminate:nil];
+				}];
+			});
+			return NSTerminateCancel;
+		}
+		if ([self atEnd] == END_REST) atomic_store(&gRest, true); // the command still goes out before the connection ends
+	}
 	atomic_store(&gStopping, true);
 	atomic_store(&gWant, false);
 	[self say:@"Disconnecting…"];

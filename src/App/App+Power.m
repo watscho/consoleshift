@@ -125,6 +125,81 @@ NSString *const kWakeHint = @"To let this Mac turn it on, open Settings → Syst
 	          }];
 }
 
+// On the main thread, but not from its queue: while the app waits to quit, nothing else in that queue would get its turn, and finish: is
+// there
+void soon(void (^b)(void)) {
+	[NSRunLoop.mainRunLoop performInModes:@[ NSRunLoopCommonModes ] block:b];
+	CFRunLoopWakeUp(CFRunLoopGetMain());
+}
+
+- (int)atEnd {
+	NSInteger n = [NSUserDefaults.standardUserDefaults integerForKey:@"atEnd"];
+	return n == END_ON || n == END_REST ? (int)n : END_ASK;
+}
+
+- (void)pickEnd:(NSMenuItem *)i {
+	[NSUserDefaults.standardUserDefaults setInteger:i.tag forKey:@"atEnd"];
+}
+
+- (BOOL)mayRest { // connected, so the PS5 can hear it, and neither asked for rest mode nor on the way out already
+	return atomic_load(&gConnected) && atomic_load(&gWant) && !atomic_load(&gRest) && !atomic_load(&gRestSent);
+}
+
+// The user is done: quits, or closes the window while connected. Going back to the accounts does not ask, Rest Mode is a button there.
+- (void)endPlay:(void (^)(BOOL rest))then {
+	if ([self atEnd] != END_ASK) return then([self atEnd] == END_REST);
+	if (_endAsk) return; // it is on screen already
+	NSAlert *a = _endAsk = [NSAlert new];
+	a.messageText = @"Put the PS5 in rest mode?";
+	a.informativeText =
+	    @"In rest mode the game stops for whoever is playing now. Save your progress first if the PS5 isn't set to keep games "
+	    @"suspended.";
+	[a addButtonWithTitle:@"Leave It On"];
+	[a addButtonWithTitle:@"Rest Mode"];
+	[a addButtonWithTitle:@"Cancel"];
+	a.showsSuppressionButton = YES;
+	a.suppressionButton.title = @"Do this every time";
+	void (^done)(NSModalResponse) = ^(NSModalResponse r) {
+		self->_endAsk = nil;
+		if (r != NSAlertFirstButtonReturn && r != NSAlertSecondButtonReturn) return;
+		BOOL rest = r == NSAlertSecondButtonReturn;
+		if (a.suppressionButton.state == NSControlStateValueOn)
+			[NSUserDefaults.standardUserDefaults setInteger:rest ? END_REST : END_ON forKey:@"atEnd"];
+		[a.window orderOut:nil];
+		soon(^{ then(rest); }); // nothing quits or closes under a question that is still there
+	};
+	[self freeMouse];
+	if (!_noLock) [NSApp activateIgnoringOtherApps:YES]; // from the Dock or the menu bar; a test leaves the focus alone
+	NSWindow *w = self.mini ?: self.win;
+	if (w.visible)
+		[a beginSheetModalForWindow:w completionHandler:done];
+	else
+		done([a runModal]);
+}
+
+// First the PS5, then the app, see finish:. If the PS5 cannot be reached, the app stays and says so.
+- (void)restAndQuit {
+	double at = _quitRest = CACurrentMediaTime();
+	[self restNow];
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+		if (self->_quitRest == at) atomic_store(&gWant, false);
+	});
+}
+
+// Logging out, restarting and shutting down: the Mac quits every app and gives a reason. A question would stop it.
+BOOL macLeaves(NSAppleEventDescriptor *e) {
+	NSAppleEventDescriptor *why = [e attributeDescriptorForKeyword:kAEQuitReason];
+	switch (why.enumCodeValue ?: why.typeCodeValue) {
+		case kAELogOut:
+		case kAEReallyLogOut:
+		case kAEShowRestartDialog:
+		case kAERestart:
+		case kAEShowShutdownDialog:
+		case kAEShutDown: return YES;
+	}
+	return NO;
+}
+
 // The PS5 can only be put to rest from inside a session. If the picture is on, a command is enough, otherwise we connect for a couple of
 // seconds.
 - (void)restNow {
