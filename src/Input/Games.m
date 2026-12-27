@@ -1,7 +1,8 @@
 #import "Games.h"
 
 // How to write keys: an action, then one or two keys, then a comma. Actions are the ids in Keys.m, keys are the names from the same file
-// without spaces. The usual keys (arrows for the D-pad, Esc, V, B, T) are added by Keys.m where the game leaves them free.
+// without spaces: LeftClick, ScrollUp, Fn. The usual keys (arrows for the D-pad, Esc, V, B, T) are added by Keys.m where the game leaves
+// them free.
 #define WASD "lu W, ld S, ll A, lr D, "
 #define WALK "walk Z, "
 #define AIM "r2 LeftClick, l2 RightClick LeftOption, "                 // Option: aiming with a trackpad
@@ -50,11 +51,12 @@ const Game GAMES[] = {
      "Hogwarts Legacy",
      {{"", WASD AIM "l3 LeftShift, x Space 4, o LeftControl 3, sq F 2, tr Q 1, dl R ←, dd G ↓, l1 Tab, r1 Z X, r3 MiddleClick C, dr T →, "
                     "touch M V"}}},
-    // 1 and 2 go along the hotbar, the PC version has it on the mouse wheel
+    // The wheel goes along the hotbar as in the PC version, away from the player is to the left. So do 1 and 2
     {"minecraft",
      "Minecraft",
-     {{"", WASD AIM "x Space Return, o LeftShift Backspace, l3 LeftControl, tr E, sq F, dd Q ↓, l1 1 Z, r1 2 X, du C ↑, dr T →, "
-                    "r3 MiddleClick"}}},
+     {{"", WASD AIM
+       "x Space Return, o LeftShift Backspace, l3 LeftControl, tr E, sq F, dd Q ↓, l1 1 ScrollUp, r1 2 ScrollDown, du C ↑, dr T →, "
+       "r3 MiddleClick"}}},
     // As in EA SPORTS FC 26 on a keyboard alone: arrows run, W A S D are the four buttons, I J K L the right stick for skill moves
     {"easportsfc",
      "EA SPORTS FC",

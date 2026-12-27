@@ -63,7 +63,7 @@ static void words(NSString *t, double x, double y, double size, NSColor *c, doub
 }
 
 @interface KeyCap : NSButton
-@property BOOL waits, lit, chosen, empty;
+@property BOOL waits, lit, chosen, empty, stays;
 @end
 @implementation KeyCap
 - (void)drawRect:(NSRect)r {
@@ -72,9 +72,9 @@ static void words(NSString *t, double x, double y, double size, NSColor *c, doub
 	    : self.lit ? NSColor.controlAccentColor
 	               : [NSColor colorWithWhite:self.empty ? 0.2 : 0.93 alpha:1] setFill];
 	[p fill];
-	if (self.chosen && !self.waits) {
-		[NSColor.systemOrangeColor setStroke];
-		p.lineWidth = 1.5;
+	if ((self.chosen || self.stays) && !self.waits) {
+		[self.chosen ? NSColor.systemOrangeColor : self.lit ? NSColor.whiteColor : NSColor.controlAccentColor setStroke];
+		p.lineWidth = self.chosen ? 1.5 : 2;
 		[p stroke];
 	}
 	words(self.title, NSMidX(self.bounds), NSMidY(self.bounds), 11,
@@ -243,10 +243,15 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	PadView *_pad;
 	NSMutableArray<KeyCap *> *_caps;
 	NSMutableSet<NSNumber *> *_down;
-	NSButton *_slot[2], *_clear, *_inv, *_quick;
+	NSButton *_slot[2], *_clear, *_stay, *_inv, *_quick;
 	NSTextField *_note, *_mac;
 	NSTextField *_who[2], *_speedT[2], *_deadT[2]; // 0 the mouse, 1 the trackpad
 	NSSlider *_speed[2], *_dead[2];
+	NSSlider *_part[2]; // 0 while aiming, 1 up and down
+	NSTextField *_partT[2];
+	double _rolled; // when something scrolled last
+	BOOL _took;     // this movement of the wheel or of the fingers has been an answer already
+	BOOL _fn;       // Fn is down, and nothing else was pressed since
 	int _spot, _wait;
 	id _mon;                  // _spot: chosen button, _wait: which of its two keys we wait for, -1 if none
 	NSStackView *_one, *_all; // the line under the drawing: for one button, and while all of them are asked in a row
@@ -267,6 +272,9 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 }
 - (NSString *)act:(int)spot {
 	return @(P[spot].id);
+}
+- (NSString *)brief:(int)spot { // "L3", not "L3 (press the left stick)"
+	return [[Keys titleOf:[self act:spot]] componentsSeparatedByString:@" ("][0];
 }
 - (NSTextField *)text:(NSString *)t {
 	NSTextField *l = [NSTextField labelWithString:t];
@@ -419,7 +427,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	_row = nil;
 	_before = nil;
 	[_down removeAllObjects];
-	_note.stringValue = @"Click a button on the controller, then press a key. Press any key to see what it does.";
+	_note.stringValue = @"Click a button on the controller, then press a key or scroll. Press any key to see what it does.";
 	[self fill];
 }
 - (void)build {
@@ -462,11 +470,13 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		[_slot[i].widthAnchor constraintEqualToConstant:120].active = YES;
 	}
 	_clear = [NSButton buttonWithTitle:@"Leave Empty" target:self action:@selector(clear:)];
+	_stay = [NSButton checkboxWithTitle:@"Press once to hold" target:self action:@selector(stay:)];
+	_stay.toolTip = @"One press holds the button, the next one lets it go. Good for aiming on a trackpad";
 	_note = [NSTextField labelWithString:@""];
 	_start = [NSButton buttonWithTitle:@"Set All Keys" target:self action:@selector(start:)];
 	_start.toolTip = @"Goes through all buttons, you only press the keys";
 	_undo = [NSButton buttonWithTitle:@"Undo" target:self action:@selector(undo:)];
-	_one = [NSStackView stackViewWithViews:@[ _note, _slot[0], _slot[1], _clear, _undo, _start ]];
+	_one = [NSStackView stackViewWithViews:@[ _note, _slot[0], _slot[1], _clear, _stay, _undo, _start ]];
 	_ask = [NSTextField labelWithString:@""];
 	_ask.lineBreakMode = NSLineBreakByTruncatingTail;
 	[_ask setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -486,28 +496,42 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 			if ([b isKindOfClass:NSButton.class]) ((NSButton *)b).refusesFirstResponder = YES; // Space and Return are keys to choose here
 	}
 	NSMutableArray *rows = [NSMutableArray new];
+	NSTextField * (^percent)(void) = ^{
+		NSTextField *t = [self text:@""];
+		[t.widthAnchor constraintEqualToConstant:44].active = YES;
+		return t;
+	};
 	for (int f = 0; f < 2; f++) {
 		_who[f] = [NSTextField labelWithString:f ? @"Trackpad" : @"Mouse"];
 		_who[f].toolTip = @"The one you moved last is blue. A Magic Mouse may count as a trackpad";
 		_speed[f] = [NSSlider sliderWithValue:log(SPEED) minValue:log(SLOWEST) maxValue:log(FASTEST) target:self action:@selector(slide:)];
 		_dead[f] = [NSSlider sliderWithValue:DEAD minValue:0 maxValue:1 target:self action:@selector(slide:)];
 		_dead[f].toolTip = @"Raise it if small moves do nothing in the game";
-		for (NSSlider *s in @[ _speed[f], _dead[f] ]) [s.widthAnchor constraintEqualToConstant:205].active = YES;
-		_speedT[f] = [self text:@""];
-		_deadT[f] = [self text:@""];
-		for (NSTextField *t in @[ _speedT[f], _deadT[f] ]) [t.widthAnchor constraintEqualToConstant:44].active = YES;
+		_part[f] = [NSSlider sliderWithValue:0 minValue:log(SLOWEST) maxValue:log(MOST) target:self action:@selector(slide:)];
+		for (NSSlider *s in @[ _speed[f], _dead[f], _part[f] ]) [s.widthAnchor constraintEqualToConstant:185].active = YES;
+		_speedT[f] = percent();
+		_deadT[f] = percent();
+		_partT[f] = percent();
 		[rows addObject:@[
 			_who[f], [NSTextField labelWithString:@"Speed"], _speed[f], _speedT[f], [NSTextField labelWithString:@"Smallest move"],
 			_dead[f], _deadT[f]
 		]];
 	}
 	_inv = [NSButton checkboxWithTitle:@"Invert up and down" target:self action:@selector(slide:)];
+	_part[0].toolTip = @"How much of the speed is left while L2 is held. Not in a car: L2 is the brake there";
+	_part[1].toolTip = @"The speed up and down, compared with the one to the sides";
 	_quick = [NSButton checkboxWithTitle:@"Quicker mouse" target:self action:@selector(slide:)];
 	_quick.toolTip = @"The camera stops about 15 ms sooner. For a mouse that sends 500 or more reports a second";
 	NSButton *mac = [NSButton buttonWithTitle:@"Trackpad in macOS…" target:self action:@selector(mac:)];
 	mac.toolTip = @"Opens System Settings: tracking speed, tap to click and right click work in the game too";
 	_mac = [self text:@""];
-	NSGridView *g = [NSGridView gridViewWithViews:@[ [rows[0] arrayByAddingObject:_quick], [rows[1] arrayByAddingObject:mac] ]];
+	NSGridView *g = [NSGridView gridViewWithViews:@[
+		[rows[0] arrayByAddingObject:_quick], [rows[1] arrayByAddingObject:mac],
+		@[
+			[NSTextField labelWithString:@"Both"], [NSTextField labelWithString:@"While aiming"], _part[0], _partT[0],
+			[NSTextField labelWithString:@"Up and down"], _part[1], _partT[1], _inv
+		]
+	]];
 	g.rowSpacing = 6;
 	g.columnSpacing = 8;
 	g.rowAlignment = NSGridRowAlignmentFirstBaseline;
@@ -515,11 +539,10 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	NSView *gap = [NSView new];
 	[gap setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 	NSStackView *m = [NSStackView stackViewWithViews:@[
-		_inv, _mac, gap, [NSButton buttonWithTitle:@"Reset This Layout" target:self action:@selector(reset:)],
+		_mac, gap, [NSButton buttonWithTitle:@"Reset This Layout" target:self action:@selector(reset:)],
 		[NSButton buttonWithTitle:@"Done" target:self action:@selector(done:)]
 	]];
 	m.spacing = 8;
-	[m setCustomSpacing:18 afterView:_inv];
 	[m.widthAnchor constraintEqualToConstant:940].active = YES;
 	NSStackView *s = [NSStackView stackViewWithViews:@[ top, _pad, _one, _all, g, m ]];
 	s.orientation = NSUserInterfaceLayoutOrientationVertical;
@@ -539,10 +562,11 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	_w.contentView = box;
 	[_w setContentSize:box.fittingSize];
 	_w.acceptsMouseMovedEvents = YES;
-	_mon = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskKeyDown | NSEventMaskKeyUp |
-	                                                     NSEventMaskFlagsChanged | NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown |
-	                                                     NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp
-	                                             handler:^NSEvent *(NSEvent *e) { return [me event:e] ? nil : e; }];
+	_mon = [NSEvent
+	    addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged |
+	                                         NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskRightMouseUp |
+	                                         NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp | NSEventMaskScrollWheel
+	                                 handler:^NSEvent *(NSEvent *e) { return [me event:e] ? nil : e; }];
 	[NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResignKeyNotification
 	                                                object:_w
 	                                                 queue:nil
@@ -566,6 +590,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		c.waits = i == _spot && _wait >= 0;
 		c.chosen = i == _spot;
 		c.empty = !all;
+		c.stays = all && [_k stays:[self act:i] layout:l];
 		c.lit = (a >= 0 && [_down containsObject:@(a)]) || (b >= 0 && [_down containsObject:@(b)]);
 		if (c.lit) [lit addIndex:i];
 		c.title = c.waits ? @"Press…" : all ?: @"–";
@@ -573,6 +598,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		                                       one && two ? [NSString stringWithFormat:@"%@ or %@", [Keys nameOf:a], [Keys nameOf:b]]
 		                                       : all      ? [Keys nameOf:a >= 0 ? a : b]
 		                                                  : @"no key"];
+		if (c.stays) c.toolTip = [c.toolTip stringByAppendingString:@", one press holds it"];
 		c.accessibilityLabel = c.toolTip;
 		double w = MIN(
 		    MAX(ceil([c.title sizeWithAttributes:@{NSFontAttributeName : [NSFont systemFontOfSize:11 weight:NSFontWeightMedium]}].width) +
@@ -593,6 +619,8 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		_slot[i].contentTintColor = i == _wait ? NSColor.systemOrangeColor : c < 0 ? NSColor.tertiaryLabelColor : nil;
 	}
 	_clear.hidden = _wait < 0;
+	_stay.hidden = _spot < 0 || !strcmp(P[_spot].id, "layout");
+	_stay.state = !_stay.hidden && [_k stays:[self act:_spot] layout:l];
 	_one.hidden = _row != nil;
 	_all.hidden = !_row;
 	_start.hidden = _spot >= 0;
@@ -610,6 +638,11 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		_dead[f].doubleValue = d;
 		_speedT[f].stringValue = [NSString stringWithFormat:@"%.0f%%", v * 100];
 		_deadT[f].stringValue = [NSString stringWithFormat:@"%.0f%%", d * 100];
+	}
+	for (int i = 0; i < 2; i++) {
+		double v = i ? _k.upSpeed : _k.aimSpeed;
+		_part[i].doubleValue = log(v);
+		_partT[i].stringValue = [NSString stringWithFormat:@"%.0f%%", v * 100];
 	}
 	[self tellWho];
 	_inv.state = _k.invert;
@@ -658,8 +691,8 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	_spot = _row[n].intValue;
 	_wait = 0;
 	[_down removeAllObjects];
-	_ask.stringValue = [NSString stringWithFormat:@"%d of %d.  %@: press a key, or click the button for LMB", n + 1, (int)_row.count,
-	                                              [Keys titleOf:[self act:_spot]]];
+	_ask.stringValue = [NSString
+	    stringWithFormat:@"%d of %d.  %@: press a key or scroll, or click the button for LMB", n + 1, (int)_row.count, [self brief:_spot]];
 	[self fill];
 }
 - (void)takeInRow:(int)code {
@@ -722,7 +755,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	_spot = spot;
 	_wait = i;
 	[_down removeAllObjects];
-	_note.stringValue = [NSString stringWithFormat:@"%@: press a key, or click it again for Left Click", [Keys titleOf:[self act:spot]]];
+	_note.stringValue = [NSString stringWithFormat:@"%@: press a key or scroll, or click it again for Left Click", [self brief:spot]];
 	[self fill];
 }
 - (void)cap:(NSButton *)b {
@@ -759,6 +792,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 			return NO;
 		case NSEventTypeKeyDown:
 			if (cmd) return NO;
+			_fn = NO;
 			if (e.isARepeat) return YES;
 			if (w)
 				[self take:e.keyCode];
@@ -769,8 +803,13 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		case NSEventTypeFlagsChanged: {
 			BOOL d = NO;
 			int c = [Keys modifier:e down:&d];
+			if (w && e.keyCode == 57)
+				(_row ? _ask : _note).stringValue = @"Caps Lock can't be a key: macOS does not tell when it is let go";
 			if (c < 0) return NO;
-			if (w && d)
+			if (w && c == 63) { // maybe only the beginning of Fn with F5, so it counts when it is let go
+				if (!d && _fn) [self take:c];
+				_fn = d;
+			} else if (w && d && !cmd) // with Command it is a shortcut, for example a screenshot
 				[self take:c];
 			else
 				[self light:c on:d && !w];
@@ -786,17 +825,36 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		case NSEventTypeRightMouseUp:
 		case NSEventTypeOtherMouseUp: [self light:[Keys mouse:e] on:NO]; return YES;
 		case NSEventTypeLeftMouseDown: {
-			if (!w) return NO;
 			NSView *h = [_w.contentView.superview hitTest:e.locationInWindow];
 			int s = h == _pad                        ? [_pad spotAt:[_pad convertPoint:e.locationInWindow fromView:nil]]
 			        : [h isKindOfClass:KeyCap.class] ? (int)h.tag
 			                                         : -1;
+			if (!w) {
+				if (_spot >= 0 && h == _pad && s < 0) [self rest]; // done with this button, so Set All Keys is there again
+				return NO;
+			}
 			if (s == _spot || h == _slot[_wait]) {
 				[self take:MOUSE_CODE];
 				return YES;
 			}
-			if (!_row && s < 0 && h != _clear && h != _slot[!_wait]) [self rest]; // a click elsewhere cancels waiting
+			if (!_row && s < 0 && h != _clear && h != _stay && h != _slot[!_wait]) [self rest]; // a click elsewhere cancels waiting
 			return NO;
+		}
+		case NSEventTypeScrollWheel: {
+			// One movement is one answer, or the next button in the row would get the same key at once
+			double now = NSProcessInfo.processInfo.systemUptime;
+			if (now - _rolled > 0.4 || (e.phase & (NSEventPhaseBegan | NSEventPhaseMayBegin))) _took = NO;
+			_rolled = now;
+			int c = [_k wheel:e];
+			if (c < 0) return YES;
+			if (!w) {
+				[self light:c on:YES];
+				dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.25 * NSEC_PER_SEC), dispatch_get_main_queue(),
+				               ^{ [self light:c on:NO]; });
+			} else if (!_took)
+				[self take:c];
+			_took = YES;
+			return YES;
 		}
 		default: return NO;
 	}
@@ -804,12 +862,19 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 - (void)clear:(id)x {
 	if (_wait >= 0) [self take:-1];
 }
+- (void)stay:(id)x {
+	[_k stay:_stay.state action:[self act:_spot] layout:(int)_seg.selectedSegment];
+	[self fill];
+}
 - (void)slide:(id)x {
+	double (^times)(NSSlider *) = ^(NSSlider *s) { // one point of the slider is 3%, so 100% would be hard to find again
+		double v = round(exp(s.doubleValue) * 100) / 100;
+		return fabs(v - 1) < 0.05 ? 1.0 : v;
+	};
 	for (int f = 0; f < 2; f++) {
-		double v = round(exp(_speed[f].doubleValue) * 100) / 100, d = round(_dead[f].doubleValue * 100) / 100;
-		if (fabs(v - SPEED) < 0.05) v = SPEED; // one point of the slider is 3%, so the usual speed would be hard to find again
-		if (x == _speed[f]) [_k setValue:@(v) forKey:f ? @"trackSpeed" : @"speed"];
-		if (x == _dead[f]) [_k setValue:@(d) forKey:f ? @"trackDead" : @"dead"];
+		if (x == _speed[f]) [_k setValue:@(times(x)) forKey:f ? @"trackSpeed" : @"speed"];
+		if (x == _dead[f]) [_k setValue:@(round(_dead[f].doubleValue * 100) / 100) forKey:f ? @"trackDead" : @"dead"];
+		if (x == _part[f]) [_k setValue:@(times(x)) forKey:f ? @"upSpeed" : @"aimSpeed"];
 	}
 	_k.invert = _inv.state;
 	_k.quick = _quick.state;

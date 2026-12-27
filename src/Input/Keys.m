@@ -44,6 +44,7 @@ static const struct {
 #define HOLD 0.05   // shortest press, s: a trackpad tap lasts an instant and the game could miss it
 #define GAP 0.035   // shortest pause between two presses, s: a little more than one frame of a game at 30 fps
 #define WAIT 2      // presses that wait for their turn; more would go on after the fingers have stopped
+#define NOTCHES 4   // the same for a wheel: its notches are felt and counted, and turning back drops them
 #define FULL 1600.0 // points per second that push the stick all the way (speed 1)
 
 // Added to every ready-made layout, unless the game uses the action or the key itself
@@ -55,7 +56,9 @@ static const char *FIRST[] = {
     "r2 W, l2 S, ll A, lr D, r1 Space, l1 LeftClick RightClick, sq X, l3 E, r3 C MiddleClick, dl Q ←, dr H →, o R Backspace, "
     "x LeftShift Return, tr F"};
 
-#define FEEL @[ @"speed", @"dead", @"invert", @"quick", @"trackspeed", @"trackdead" ] // settings in a profile and in a file
+#define FN 63
+
+#define FEEL @[ @"speed", @"dead", @"invert", @"quick", @"trackspeed", @"trackdead", @"aimspeed", @"upspeed" ] // in a profile and in a file
 
 typedef NSMutableDictionary<NSString *, NSArray<NSNumber *> *> Map; // action id: one or two key codes, -1 if empty
 
@@ -72,10 +75,19 @@ static const Game *game(NSString *id) {
 	int _more[CODES];                                             // presses the game has not got yet
 	double _next[CODES];                                          // when the game may get the next change
 	int _gen[CODES];
+	BOOL _stay[2][N], _on[N]; // actions that one press holds, by layout; which of them are held now
+	BOOL _aims;
+	int _meant; // the key pressed after Command, so its repeats are a shortcut as well
+	Slide _slide;
 	Moves _moves[2]; // of the mouse, of the trackpad
 	int _reports[2];
 	dispatch_source_t _tick;
 	float _rx, _ry;
+}
+static int place(NSString *a) {
+	for (int i = 0; i < N; i++)
+		if ([a isEqual:@(A[i].id)]) return i;
+	return 0;
 }
 + (NSArray *)actions {
 	NSMutableArray *a = [NSMutableArray new];
@@ -91,6 +103,7 @@ static const Game *game(NSString *id) {
 	if (c == 1000) return @"Left Click";
 	if (c == 1001) return @"Right Click";
 	if (c == 1002) return @"Middle Click";
+	if (c >= WHEEL_CODE && c < WHEEL_CODE + 4) return @[ @"Scroll Up", @"Scroll Down", @"Scroll Left", @"Scroll Right" ][c - WHEEL_CODE];
 	if (c > 1002) return [NSString stringWithFormat:@"Mouse %d", c - 999];
 	return c < 0 ? @"" : [self names][@(c)] ?: [NSString stringWithFormat:@"Key %d", c];
 }
@@ -156,6 +169,7 @@ static const Game *game(NSString *id) {
 		                     "60Right Shift",
 		                     "61Right Option",
 		                     "62Right Control",
+		                     "63Fn",
 		                     "65Num .",
 		                     "67Num *",
 		                     "69Num +",
@@ -209,7 +223,7 @@ static const Game *game(NSString *id) {
 	static NSMutableDictionary<NSString *, NSNumber *> *codes;
 	if (!codes) {
 		codes = [NSMutableDictionary new];
-		NSArray *all = [[self names].allKeys arrayByAddingObjectsFromArray:@[ @1000, @1001, @1002 ]];
+		NSArray *all = [[self names].allKeys arrayByAddingObjectsFromArray:@[ @1000, @1001, @1002, @1032, @1033, @1034, @1035 ]];
 		for (NSNumber *c in all) codes[[[self nameOf:c.intValue] stringByReplacingOccurrencesOfString:@" " withString:@""]] = c;
 	}
 	return codes[name] ? codes[name].intValue : -1;
@@ -244,6 +258,10 @@ static const Game *game(NSString *id) {
 			@1000 : @"LMB",
 			@1001 : @"RMB",
 			@1002 : @"MMB",
+			@1032 : @"Scroll ↑",
+			@1033 : @"Scroll ↓",
+			@1034 : @"Scroll ←",
+			@1035 : @"Scroll →",
 			@56 : @"L Shift",
 			@60 : @"R Shift",
 			@58 : @"L Option",
@@ -267,12 +285,13 @@ static const Game *game(NSString *id) {
 		default: return MOUSE_CODE + MIN(MAX((int)e.buttonNumber, 2), 31);
 	}
 }
+static const struct {
+	int code;
+	NSUInteger bit;
+} M[] = {{56, 0x2}, {60, 0x4}, {59, 0x1}, {62, 0x2000}, {58, 0x20}, {61, 0x40}, {FN, NSEventModifierFlagFunction}};
+#define MODS ((int)(sizeof M / sizeof *M))
 + (int)modifier:(NSEvent *)e down:(BOOL *)d { // left and right Shift, Control and Option have their own bits
-	static const struct {
-		int code;
-		NSUInteger bit;
-	} M[] = {{56, 0x2}, {60, 0x4}, {59, 0x1}, {62, 0x2000}, {58, 0x20}, {61, 0x40}};
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < MODS; i++)
 		if (M[i].code == e.keyCode) {
 			*d = (e.modifierFlags & M[i].bit) != 0;
 			return e.keyCode;
@@ -282,6 +301,7 @@ static const Game *game(NSString *id) {
 
 - (instancetype)init {
 	self = [super init];
+	_meant = -1;
 	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
 	_all = [NSMutableDictionary new];
 	NSDictionary *saved = [u dictionaryForKey:@"profiles"];
@@ -336,6 +356,24 @@ static int at(Map *m, NSString *a, int i) {
 	}
 	return m;
 }
+- (NSArray *)cleanStay:(id)s { // for each layout the actions that one press holds, always in the same order
+	NSMutableArray *out = [NSMutableArray new];
+	for (int l = 0; l < 2; l++) {
+		id v = [s isKindOfClass:NSArray.class] && l < (int)[s count] ? s[l] : nil;
+		NSMutableArray *ok = [NSMutableArray new];
+		for (NSString *a in Keys.actions)
+			if (A[place(a)].kind != LAYOUT && [v isKindOfClass:NSArray.class] && [v containsObject:a]) [ok addObject:a];
+		[out addObject:ok];
+	}
+	return out;
+}
+- (NSArray *)staying {
+	NSMutableArray *out = [@[ [NSMutableArray new], [NSMutableArray new] ] mutableCopy];
+	for (int l = 0; l < 2; l++)
+		for (int i = 0; i < N; i++)
+			if (_stay[l][i]) [out[l] addObject:@(A[i].id)];
+	return out;
+}
 - (const Game *)game {
 	return game(_profile) ?: game(_all[_profile][@"game"]);
 }
@@ -360,6 +398,16 @@ static int at(Map *m, NSString *a, int i) {
 	};
 	_trackSpeed = MIN(MAX([track(@"trackspeed", _speed) doubleValue], SLOWEST), FASTEST);
 	_trackDead = MIN(MAX([track(@"trackdead", _dead) doubleValue], 0), 1);
+	double (^part)(NSString *) = ^(NSString *k) {
+		id v = self->_all[p][k];
+		return MIN(MAX([v isKindOfClass:NSNumber.class] ? [v doubleValue] : 1, SLOWEST), MOST);
+	};
+	_aimSpeed = part(@"aimspeed");
+	_upSpeed = part(@"upspeed");
+	NSArray<NSArray *> *stay = [self cleanStay:_all[p][@"stay"]];
+	for (int l = 0; l < 2; l++)
+		for (int i = 0; i < N; i++) _stay[l][i] = [stay[l] containsObject:@(A[i].id)];
+	memset(_on, 0, sizeof _on);
 	_invert = [own(@"invert", @"mouseInvert") boolValue];
 	_quick = [_all[p][@"quick"] isKindOfClass:NSNumber.class] && [_all[p][@"quick"] boolValue];
 }
@@ -395,6 +443,14 @@ static int at(Map *m, NSString *a, int i) {
 	    addEntriesFromDictionary:@{@"speed" : @(_speed), @"dead" : @(_dead), @"trackspeed" : @(_trackSpeed), @"trackdead" : @(_trackDead)}];
 	[self save];
 }
+- (void)setAimSpeed:(double)v {
+	_aimSpeed = MIN(MAX(v, SLOWEST), MOST);
+	[self keep:@(_aimSpeed) as:@"aimspeed"];
+}
+- (void)setUpSpeed:(double)v {
+	_upSpeed = MIN(MAX(v, SLOWEST), MOST);
+	[self keep:@(_upSpeed) as:@"upspeed"];
+}
 - (void)setInvert:(BOOL)v {
 	_invert = v;
 	[self keep:@(v) as:@"invert"];
@@ -427,6 +483,7 @@ static int at(Map *m, NSString *a, int i) {
 }
 - (void)setLayout:(int)l {
 	if (l < 0 || l >= (int)_map.count) return;
+	if (l != _layout) memset(_on, 0, sizeof _on);
 	_layout = l;
 	[self update];
 }
@@ -457,7 +514,10 @@ static int at(Map *m, NSString *a, int i) {
 		@"invert" : @(_invert),
 		@"quick" : @(_quick),
 		@"trackspeed" : @(_trackSpeed),
-		@"trackdead" : @(_trackDead)
+		@"trackdead" : @(_trackDead),
+		@"aimspeed" : @(_aimSpeed),
+		@"upspeed" : @(_upSpeed),
+		@"stay" : [self staying]
 	} mutableCopy];
 	[self choose:p];
 }
@@ -494,7 +554,10 @@ static int at(Map *m, NSString *a, int i) {
 		@"invert" : @(_invert),
 		@"quick" : @(_quick),
 		@"trackspeed" : @(_trackSpeed),
-		@"trackdead" : @(_trackDead)
+		@"trackdead" : @(_trackDead),
+		@"aimspeed" : @(_aimSpeed),
+		@"upspeed" : @(_upSpeed),
+		@"stay" : [self staying]
 	};
 	return [NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:nil];
 }
@@ -538,12 +601,14 @@ static int at(Map *m, NSString *a, int i) {
 	NSMutableDictionary *p = [@{@"name" : name.length ? name : @(g->name), @"game" : @(g->id), @"keys" : keys} mutableCopy];
 	for (NSString *k in FEEL)
 		if ([d[k] isKindOfClass:NSNumber.class]) p[k] = d[k];
+	p[@"stay"] = [self cleanStay:d[@"stay"]];
 	return p;
 }
 - (BOOL)is:(NSDictionary *)a like:(NSDictionary *)b { // the name of the added one may have got a number
 	if (![a[@"name"] hasPrefix:b[@"name"]] || ![a[@"game"] isEqual:b[@"game"]]) return NO;
 	for (NSString *k in FEEL)
 		if (a[k] != b[k] && ![a[k] isEqual:b[k]]) return NO;
+	if (![[self cleanStay:a[@"stay"]] isEqual:[self cleanStay:b[@"stay"]]]) return NO;
 	NSArray *x = [a[@"keys"] isKindOfClass:NSArray.class] ? a[@"keys"] : nil, *y = b[@"keys"];
 	if (x.count != y.count) return NO;
 	for (int l = 0; l < (int)y.count; l++) {
@@ -597,9 +662,21 @@ static int at(Map *m, NSString *a, int i) {
 	_map[l] = [d mutableCopy];
 	[self keep:_map as:@"keys"];
 }
+- (BOOL)stays:(NSString *)a layout:(int)l {
+	return _stay[l][place(a)];
+}
+- (void)stay:(BOOL)on action:(NSString *)a layout:(int)l {
+	int i = place(a);
+	if (A[i].kind == LAYOUT) return;
+	_stay[l][i] = on;
+	_on[i] = NO;
+	[self keep:[self staying] as:@"stay"];
+}
 - (void)reset:(int)l {
 	_map[l] = [Keys defaults:[self game] layout:l];
+	memset(_stay[l], 0, sizeof _stay[l]);
 	[self keep:_map as:@"keys"];
+	[self keep:[self staying] as:@"stay"];
 }
 
 #pragma mark Presses
@@ -611,6 +688,8 @@ static int at(Map *m, NSString *a, int i) {
 		_more[i] = _next[i] = 0;
 		_gen[i]++;
 	}
+	memset(_on, 0, sizeof _on);
+	_slide = (Slide){0};
 	_moves[0] = _moves[1] = (Moves){0};
 	_rx = _ry = 0;
 	if (!c && _tick) {
@@ -619,23 +698,44 @@ static int at(Map *m, NSString *a, int i) {
 	}
 	[self update];
 }
+- (BOOL)uses:(int)c {
+	for (int i = 0; i < N; i++)
+		if ([self key:i is:c]) return YES;
+	return NO;
+}
+- (BOOL)key:(int)i is:(int)c { // the action number i has this key in the layout that is on
+	NSString *a = @(A[i].id);
+	return [self code:a slot:0 layout:_layout] == c || [self code:a slot:1 layout:_layout] == c;
+}
+// With Fn down a MacBook sends Home for the left arrow and so on. A game that has Fn itself still wants the arrow.
+static int plain(int c) {
+	static const int T[][2] = {{115, 123}, {119, 124}, {121, 125}, {116, 126}, {76, 36}, {117, 51}};
+	for (int i = 0; i < 6; i++)
+		if (T[i][0] == c) return T[i][1];
+	return c;
+}
 - (BOOL)handle:(NSEvent *)e {
-	if (e.modifierFlags &
-	    NSEventModifierFlagCommand) { // shortcuts with Command stay with the app; key releases get lost then, so everything is reset
-		if (e.type == NSEventTypeFlagsChanged) self.captured = YES;
-		if (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp || e.type == NSEventTypeFlagsChanged) return NO;
-	}
+	// Shortcuts with Command stay with the app. Command alone changes nothing: a thumb touches it by accident
+	BOOL cmd = (e.modifierFlags & NSEventModifierFlagCommand) != 0;
 	[self notice:e];
 	switch (e.type) {
 		case NSEventTypeKeyDown:
-			if (!e.isARepeat) [self press:e.keyCode down:YES];
+			if (!e.isARepeat) _meant = cmd ? e.keyCode : -1;
+			if (cmd) return e.keyCode != _meant; // R held in the game repeats as ⌘R now, and nobody asked for a recording
+			if (!e.isARepeat) [self press:_held[FN] && [self uses:FN] ? plain(e.keyCode) : e.keyCode down:YES];
 			return YES;
-		case NSEventTypeKeyUp: [self press:e.keyCode down:NO]; return YES;
+		case NSEventTypeKeyUp:
+			[self press:e.keyCode down:NO];
+			if ([self uses:FN]) [self press:plain(e.keyCode) down:NO]; // whichever was let go first
+			return !cmd;
 		case NSEventTypeFlagsChanged: {
 			BOOL d = NO;
 			int c = [Keys modifier:e down:&d];
-			if (c >= 0) [self press:c down:d];
-			return YES;
+			if (cmd && d)
+				self.captured = YES; // the two together may open something of macOS, and it would keep the releases of the keys to itself
+			else if (c >= 0)
+				[self press:c down:d];
+			return !cmd;
 		}
 		case NSEventTypeLeftMouseDown:
 		case NSEventTypeRightMouseDown:
@@ -647,17 +747,41 @@ static int at(Map *m, NSString *a, int i) {
 		case NSEventTypeLeftMouseDragged:
 		case NSEventTypeRightMouseDragged:
 		case NSEventTypeOtherMouseDragged: [self moveX:e.deltaX y:e.deltaY finger:_finger]; return YES;
-		case NSEventTypeScrollWheel: return YES;
+		case NSEventTypeScrollWheel: {
+			int c = cmd ? -1 : [self wheel:e];
+			if (c >= 0) [self roll:c];
+			return YES;
+		}
 		default: return NO;
 	}
+}
+// Up is away from the player, whatever scrolling is set to in macOS. One notch of a wheel is one step, however large macOS makes it.
+- (int)wheel:(NSEvent *)e {
+	double k = e.isDirectionInvertedFromDevice ? -1 : 1, x = e.scrollingDeltaX * k, y = e.scrollingDeltaY * k;
+	BOOL wheel = !e.hasPreciseScrollingDeltas;
+	if (wheel && !y && (e.modifierFlags & NSEventModifierFlagShift)) { // macOS has turned it sideways, but Shift is only for running here
+		y = x;
+		x = 0;
+	}
+	if (!wheel && e.momentumPhase != NSEventPhaseNone) return -1; // the fingers are in the air
+	int d = wheel ? stepTo(x, y) : slide(&_slide, CACurrentMediaTime(), e.phase & (NSEventPhaseBegan | NSEventPhaseMayBegin), x, y);
+	return d < 0 ? -1 : WHEEL_CODE + d;
+}
+- (void)roll:(int)c { // scrolling has nothing to hold, so each step is a short press
+	int back = WHEEL_CODE + ((c - WHEEL_CODE) ^ 1);
+	_more[back] = 0;
+	if (_down[back]) _next[c] = MAX(_next[c], _next[back] + GAP); // never both ways at once
+	[self press:c down:YES];
+	[self press:c down:NO];
 }
 - (void)press:(int)c down:(BOOL)d {
 	if (c < 0 || c >= CODES || !_captured || d == _held[c]) return;
 	_held[c] = d;
 	if (d) {
-		_more[c] = MIN(_more[c] + 1, WAIT);
-		if ([self code:@"layout" slot:0 layout:_layout] == c || [self code:@"layout" slot:1 layout:_layout] == c) {
+		_more[c] = MIN(_more[c] + 1, c < WHEEL_CODE ? WAIT : NOTCHES);
+		if ([self key:place(@"layout") is:c]) {
 			_layout = !_layout && _map.count > 1;
+			memset(_on, 0, sizeof _on);
 			if (self.onLayout) self.onLayout();
 		}
 	}
@@ -672,6 +796,8 @@ static int at(Map *m, NSString *a, int i) {
 		_down[c] = d;
 		_more[c] -= d;
 		_next[c] = now + (d ? HOLD : GAP);
+		for (int i = 0; d && i < N; i++)
+			if (_stay[_layout][i] && [self key:i is:c]) _on[i] = !_on[i];
 		[self update];
 		[self step:c];
 		return;
@@ -707,7 +833,8 @@ static int at(Map *m, NSString *a, int i) {
 		double x, y, dead = f ? _trackDead : _dead;
 		speedOf(&_moves[f], now, WINDOW, _quick && !f, &x, &y); // a trackpad sends 125 reports a second, too few for the quicker way
 		_reports[f] = MAX(_reports[f], (int)(_moves[f].n / WINDOW));
-		double len = hypot(x, y), v = len * (f ? _trackSpeed : _speed) / FULL;
+		y *= _upSpeed;
+		double len = hypot(x, y), v = len * (f ? _trackSpeed : _speed) * (_aims ? _aimSpeed : 1) / FULL;
 		if (v <= 0.002) continue;
 		double m = dead + (1 - dead) * MIN(v, 1);
 		sx += x / len * m;
@@ -729,7 +856,7 @@ static int at(Map *m, NSString *a, int i) {
 	if (_captured)
 		for (int i = 0; i < N; i++) {
 			int a = [self code:@(A[i].id) slot:0 layout:_layout], b = [self code:@(A[i].id) slot:1 layout:_layout];
-			if (!((a >= 0 && _down[a]) || (b >= 0 && _down[b]))) continue;
+			if (!(_stay[_layout][i] ? _on[i] : (a >= 0 && _down[a]) || (b >= 0 && _down[b]))) continue;
 			switch (A[i].kind) {
 				case BTN: s.buttons |= A[i].bit; break;
 				case L2: s.l2_state = 255; break;
@@ -739,6 +866,7 @@ static int at(Map *m, NSString *a, int i) {
 				case WALK: walk = YES; break;
 			}
 		}
+	_aims = s.l2_state && !_layout; // the second layout is for driving, L2 is the brake there
 	float x[2], y[2];
 	for (int i = 0; i < 2; i++) {
 		x[i] = st[i][3] - st[i][2];

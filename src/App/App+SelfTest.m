@@ -3,6 +3,7 @@
 #import "AppInternal.h"
 #import "Moves.h"
 #import "Games.h"
+#import "Shortcuts.h"
 #import "Trackpad.h"
 #import <GameController/GameController.h>
 #import <AVFoundation/AVFoundation.h>
@@ -733,6 +734,50 @@ int selfTestCommand(int argc, const char **argv) {
 		                             }];
 		return YES;
 	}
+	if ([args containsObject:@"--shortcuttest"]) { // the shortcuts of the whole Mac are off for about three seconds
+		NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
+		if ([args containsObject:@"die"]) {
+			macShortcuts(NO);
+			usleep(100000);
+			kill(getpid(), macShortcutsOn() ? SIGTERM : SIGKILL);
+		}
+		[NSThread detachNewThreadWithBlock:^{
+			__block BOOL ok = YES;
+			void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL good) {
+				ok &= good;
+				printf("%s %s\n", good ? "ok  " : "FAIL", n.UTF8String);
+			};
+			void (^tell)(BOOL) = ^(BOOL on) {
+				dispatch_sync(dispatch_get_main_queue(), ^{ macShortcuts(on); });
+				usleep(50000);
+			};
+			want(@"the shortcuts of macOS are on", macShortcutsOn());
+			tell(NO);
+			want(@"off while the game has the keyboard", !macShortcutsOn());
+			tell(YES);
+			want(@"on with Command, for ⌘Tab", macShortcutsOn());
+			tell(NO);
+			want(@"off again without it", !macShortcutsOn());
+			dispatch_async(dispatch_get_main_queue(), ^{ usleep(3500000); });
+			usleep(3000000);
+			want(@"the app hangs: macOS has them back, so ⌘Tab leads out", macShortcutsOn());
+			usleep(1500000);
+			want(@"it goes on: off again", !macShortcutsOn());
+			tell(YES);
+			want(@"the mouse is free: on", macShortcutsOn());
+			NSTask *t = [NSTask new];
+			t.executableURL = NSBundle.mainBundle.executableURL;
+			t.arguments = @[ @"--shortcuttest", @"die" ];
+			t.standardOutput = t.standardError = NSFileHandle.fileHandleWithNullDevice;
+			[t launchAndReturnError:nil];
+			[t waitUntilExit];
+			want(@"a program that is killed leaves them on", t.terminationStatus == SIGKILL && macShortcutsOn());
+			if (ok) printf("shortcuts ok\n");
+			fflush(stdout);
+			_exit(!ok);
+		}];
+		return YES;
+	}
 	if ([args containsObject:@"--mousetest"]) {
 		[self mousetest];
 		return YES;
@@ -1185,6 +1230,42 @@ static Follow follow(double rate, double speed, double window, BOOL quick) {
 	want([NSString stringWithFormat:@"from fast to slow the stick never drops to the centre, the quicker way was on %d times", brisk],
 	     !zero && brisk > 20);
 	want(@"after a stop a slow movement has the whole window again", !late);
+	// two fingers: swipes as they were measured on a built-in trackpad, 125 reports a second
+	__block double clock = 1;
+	__block int last = -1;
+	int (^swipe)(Slide *, double, double, double, BOOL) = ^(Slide *s, double x, double y, double sec, BOOL told) {
+		int steps = 0, k = MAX(1, (int)round(sec * 125));
+		for (int i = 0; i < k; i++, clock += sec / k) {
+			int d = slide(s, clock, told && !i, x / k, y / k);
+			if (d >= 0) last = d;
+			steps += d >= 0;
+		}
+		return steps;
+	};
+	double real[][3] = {{27, 96, .045}, {-23, 99, .073}, {11, -121, .098}, {6, 160, .14}, {-27, -239, .15}};
+	Slide s = {0};
+	BOOL single = YES;
+	for (int i = 0; i < 5; i++, clock += .1) single &= swipe(&s, real[i][0], real[i][1], real[i][2], YES) == 1 && last == (real[i][1] < 0);
+	want(@"a swipe with two fingers is one step, up or down", single);
+	BOOL side = swipe(&s, 120, 14, .1, YES) == 1 && last == STEP_LEFT;
+	clock += .1;
+	side &= swipe(&s, -120, 14, .1, YES) == 1 && last == STEP_RIGHT;
+	want(@"to the sides too", side);
+	clock += .1;
+	want(@"fingers that only click make none", !swipe(&s, 3, 25, .3, YES));
+	clock += 1;
+	int slowly = swipe(&s, 0, 600, 2, YES), quickly = swipe(&s, 0, 6000, 1, YES);
+	want([NSString stringWithFormat:@"a long slide: %d steps for 600 points in 2 s, %d for 6000 in 1 s", slowly, quickly],
+	     slowly >= 7 && slowly <= 9 && quickly >= 4 && quickly <= 6);
+	int flicks = 0, notches = 0;
+	for (int i = 0; i < 5; i++, clock += .05) flicks += swipe(&s, 0, -110, .09, YES);
+	want([NSString stringWithFormat:@"five quick swipes: %d steps", flicks], flicks == 5 && last == STEP_DOWN);
+	clock += 1;
+	for (int i = 0; i < 3; i++, clock += .3) notches += swipe(&s, 0, 60, .1, NO); // a program that makes a wheel smooth
+	want([NSString stringWithFormat:@"three notches of a smoothed wheel: %d steps", notches], notches == 3);
+	want(@"a wheel: by its longer side, nothing for nothing", stepTo(0, .1) == STEP_UP && stepTo(0, -40) == STEP_DOWN &&
+	                                                              stepTo(3, 1) == STEP_LEFT && stepTo(-3, 1) == STEP_RIGHT &&
+	                                                              stepTo(0, 0) == -1);
 	if (ok) printf("mouse ok\n");
 	fflush(stdout);
 	exit(!ok);
@@ -1898,10 +1979,12 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	__block ChiakiControllerState st;
 	chiaki_controller_state_set_idle(&st);
 	__block BOOL bad = NO;
-	__block int shots = 0; // presses of R2, the shortest one and the shortest pause between two
+	__block BOOL clash = NO; // L2 and R2 at once
+	__block int shots = 0;   // presses of R2, the shortest one and the shortest pause between two
 	__block double turned = 0, hold = 9, gap = 9;
 	k.send = ^(ChiakiControllerState x) {
 		double now = CACurrentMediaTime();
+		clash |= x.l2_state && x.r2_state;
 		if (x.r2_state && !st.r2_state) {
 			if (shots++) gap = MIN(gap, now - turned);
 			turned = now;
@@ -2027,7 +2110,34 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	k.captured = YES;
 	[k handle:key(13, YES, 0, NO)];
 	BOOL own = ![k handle:flag(55, NSEventModifierFlagCommand)], menu = ![k handle:key(40, YES, NSEventModifierFlagCommand, NO)];
-	want(@"⌘ goes to the menu and releases everything", own && menu && !st.left_y);
+	menu &= ![k handle:key(40, NO, NSEventModifierFlagCommand, NO)];
+	[k handle:flag(55, 0)];
+	want(@"⌘ goes to the menu, and whoever runs keeps running", own && menu && st.left_y == -32767 && !st.buttons);
+	spin(.06);
+	[k handle:flag(55, NSEventModifierFlagCommand)];
+	[k handle:key(13, NO, NSEventModifierFlagCommand, NO)];
+	want(@"a key let go with ⌘ down is let go", !st.left_y);
+	[k handle:flag(55, 0)];
+	BOOL (^slips)(void) = ^{ // R is held in the game when a thumb comes down on Command: is there a ⌘R in it?
+		[k handle:key(15, YES, 0, NO)];
+		[k handle:flag(55, NSEventModifierFlagCommand)];
+		BOOL app = ![k handle:key(15, YES, NSEventModifierFlagCommand, YES)];
+		[k handle:key(15, NO, NSEventModifierFlagCommand, NO)];
+		return app;
+	};
+	BOOL slip1 = slips(), fresh = ![k handle:key(15, YES, NSEventModifierFlagCommand, NO)],
+	     goes = ![k handle:key(15, YES, NSEventModifierFlagCommand, YES)];
+	[k handle:key(15, NO, NSEventModifierFlagCommand, NO)];
+	[k handle:flag(55, 0)];
+	want(@"a key held in the game makes no shortcut with ⌘, a key pressed after it does", !slip1 && fresh && goes && !slips());
+	[k handle:flag(55, 0)];
+	[k handle:key(13, YES, 0, NO)];
+	[k handle:flag(55, NSEventModifierFlagCommand)];
+	[k handle:flag(56, NSEventModifierFlagCommand | NSEventModifierFlagShift | 0x2)];
+	want(@"⌘ and Shift, as for a screenshot of macOS: everything is released", !st.left_y && !st.buttons);
+	[k handle:flag(56, NSEventModifierFlagCommand)];
+	[k handle:flag(55, 0)];
+	k.captured = YES;
 	[k press:13 down:YES];
 	[k press:17 down:YES];
 	want([NSString stringWithFormat:@"T while W is held: W is the gas (%@)", k.title],
@@ -2248,6 +2358,175 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	k.trackDead = DEAD;
 	want([NSString stringWithFormat:@"smallest move of the trackpad: stick at 20 points/s %.2f, with the mouse %.2f", finger, mouse20],
 	     finger > .49 && finger < .56 && mouse20 > .11 && mouse20 < .2);
+	double sides = run(480);
+	[k press:1001 down:YES];
+	k.aimSpeed = .5;
+	double aimed = run(480);
+	k.layout = 1;
+	double driving = run(480); // the left button is L1 there, and L2 is the brake
+	[k press:1001 down:NO];
+	[k press:1 down:YES];
+	double braking = run(480);
+	[k press:1 down:NO];
+	k.layout = 0;
+	want([NSString stringWithFormat:@"half the speed while aiming: stick %.2f, aiming %.2f, in a car %.2f, braking there %.2f", sides,
+	                                aimed, driving, braking],
+	     aimed < sides - .08 && aimed > .2 && fabs(driving - sides) < .05 && fabs(braking - sides) < .05);
+	k.aimSpeed = 99;
+	k.upSpeed = 0;
+	BOOL ends = k.aimSpeed == 5 && k.upSpeed == .2;
+	k.aimSpeed = 1;
+	k.upSpeed = 2;
+	[k moveX:10 y:10 finger:NO];
+	spin(.01);
+	double slope = (double)st.right_y / st.right_x;
+	spin(.08);
+	k.upSpeed = 1;
+	want([NSString stringWithFormat:@"twice the speed up and down: 10 to the side and 10 down go %.2f times as far down", slope],
+	     ends && fabs(slope - 2) < .01);
+	// scrolling
+	NSEvent * (^roll)(double, double, BOOL, int, NSUInteger, NSWindow *) = ^(double x, double y, BOOL fine, int phase, NSUInteger fl,
+	                                                                         NSWindow *w) {
+		CGEventRef c = CGEventCreateScrollWheelEvent(NULL, fine ? kCGScrollEventUnitPixel : kCGScrollEventUnitLine, 2, (int)y, (int)x);
+		if (!fine && fabs(y) < 1) CGEventSetDoubleValueField(c, kCGScrollWheelEventFixedPtDeltaAxis1, y);
+		CGEventSetIntegerValueField(c, phase < 0 ? kCGScrollWheelEventMomentumPhase : kCGScrollWheelEventScrollPhase, abs(phase));
+		CGEventSetIntegerValueField(c, 137, fl == 1); // natural scrolling
+		CGEventSetFlags(c, fl == 1 ? 0 : fl);
+		CGEventSetIntegerValueField(c, 51, w.windowNumber);
+		NSEvent *e = [NSEvent eventWithCGEvent:c];
+		CFRelease(c);
+		return e;
+	};
+	NSEvent *up = roll(0, 1, NO, 0, 0, nil), *down = roll(0, -1, NO, 0, 0, nil);
+	int sent = shots;
+	BOOL taken = [k handle:up];
+	spin(.06);
+	want(@"a wheel without a key does nothing, as before", taken && shots == sent && !st.buttons);
+	[k add:@"Wheel"];
+	[k set:WHEEL_CODE action:@"r2" slot:0 layout:0];
+	[k set:WHEEL_CODE + 1 action:@"l2" slot:0 layout:0];
+	void (^rest)(void) = ^{
+		spin(.1);
+		shots = 0;
+		hold = gap = 9;
+		clash = NO;
+	};
+	rest();
+	[k handle:up];
+	BOOL pressed = st.r2_state == 255;
+	spin(.09);
+	want([NSString stringWithFormat:@"a notch of the wheel is one press of %.0f ms", hold * 1000],
+	     pressed && shots == 1 && !st.r2_state && hold > .045 && hold < .08);
+	int each = 0;
+	for (NSEvent *e in @[
+		     roll(0, 12, NO, 0, 0, nil), roll(0, .1, NO, 0, 0, nil), roll(0, 1, NO, 0, NSEventModifierFlagShift, nil),
+		     roll(0, -1, NO, 0, 1, nil)
+	     ]) {
+		rest();
+		[k handle:e];
+		spin(.09);
+		each += shots == 1;
+	}
+	want([NSString stringWithFormat:@"so is a quick one, a slow one, one with Shift, and one with natural scrolling: %d of 4", each],
+	     each == 4);
+	rest();
+	for (int i = 0; i < 5; i++) {
+		[k handle:up];
+		spin(.03);
+	}
+	spin(.4);
+	want([NSString
+	         stringWithFormat:@"five quick notches are %d presses, the shortest %.0f ms, pause %.0f ms", shots, hold * 1000, gap * 1000],
+	     shots == 5 && hold > .045 && gap > .03);
+	rest();
+	for (int i = 0; i < 4; i++) [k handle:up];
+	[k handle:down];
+	int before2 = shots;
+	spin(.12);
+	BOOL back = st.l2_state == 255 || shots == before2;
+	spin(.4);
+	want(@"turned back: what waits is dropped, and never both ways at once", back && shots == before2 && !clash && !st.l2_state);
+	rest();
+	for (int i = 0; i < 12; i++) [k handle:roll(2, 10, YES, i ? 2 : 1, 0, nil)];
+	[k handle:roll(0, 0, YES, 4, 0, nil)];
+	for (int i = 0; i < 20; i++) [k handle:roll(0, 40, YES, -2, 0, nil)];
+	spin(.3);
+	want([NSString stringWithFormat:@"a swipe with two fingers is one press, what rolls on after it is none: %d", shots], shots == 1);
+	rest();
+	[k handle:flag(55, NSEventModifierFlagCommand)];
+	[k handle:roll(0, 1, NO, 0, NSEventModifierFlagCommand, nil)];
+	[k handle:flag(55, 0)];
+	spin(.06);
+	want(@"nothing with ⌘", !shots);
+	want(@"the wheel to the sides",
+	     [k wheel:roll(1, 0, NO, 0, 0, nil)] == WHEEL_CODE + 2 && [k wheel:roll(-1, 0, NO, 0, 0, nil)] == WHEEL_CODE + 3);
+	[k choose:@"minecraft"];
+	[k handle:up];
+	BOOL left1 = st.buttons == CHIAKI_CONTROLLER_BUTTON_L1;
+	spin(.2);
+	[k handle:down];
+	want(@"Minecraft: the wheel goes along the hotbar", left1 && st.buttons == CHIAKI_CONTROLLER_BUTTON_R1);
+	spin(.1);
+	// one press holds
+	for (NSString *p in k.profiles)
+		if ([[k nameOf:p] isEqual:@"Wheel"]) [k choose:p];
+	[k reset:0];
+	[k stay:YES action:@"l2" layout:0];
+	[k stay:YES action:@"layout" layout:0];
+	void (^aim)(void) = ^{
+		[k press:1001 down:YES];
+		spin(.06);
+		[k press:1001 down:NO];
+		spin(.06);
+	};
+	aim();
+	BOOL holds = st.l2_state == 255;
+	[k handle:flag(55, NSEventModifierFlagCommand)];
+	[k handle:flag(55, 0)];
+	holds &= st.l2_state == 255;
+	aim();
+	want(@"one press holds L2, ⌘ does not let it go, the next press does", holds && !st.l2_state && ![k stays:@"layout" layout:0]);
+	aim();
+	k.captured = NO;
+	BOOL free = !st.l2_state;
+	k.captured = YES;
+	free &= !st.l2_state;
+	aim();
+	k.layout = 1;
+	k.layout = 0;
+	want(@"a freed mouse and another layout let it go", free && !st.l2_state);
+	next = [Keys new];
+	BOOL saved2 = [next stays:@"l2" layout:0] && ![next stays:@"l2" layout:1] && ![next stays:@"r2" layout:0];
+	[k reset:0];
+	want(@"saved with the profile, reset with the keys", saved2 && ![k stays:@"l2" layout:0] && ![[Keys new] stays:@"l2" layout:0]);
+	// Fn, and the side buttons of a mouse
+	[k handle:key(115, YES, NSEventModifierFlagFunction, NO)];
+	BOOL home = !st.buttons;
+	[k handle:key(115, NO, NSEventModifierFlagFunction, NO)];
+	[k set:63 action:@"o" slot:0 layout:0];
+	[k set:1003 action:@"tr" slot:0 layout:0];
+	[k handle:flag(63, NSEventModifierFlagFunction)];
+	BOOL fn = st.buttons == CHIAKI_CONTROLLER_BUTTON_MOON;
+	[k handle:key(115, YES, NSEventModifierFlagFunction, NO)];
+	fn &= st.buttons == (CHIAKI_CONTROLLER_BUTTON_MOON | CHIAKI_CONTROLLER_BUTTON_DPAD_LEFT);
+	spin(.06);
+	[k handle:flag(63, 0)];
+	[k handle:key(123, NO, 0, NO)];
+	want(@"Fn is a key like the others, and the arrows stay arrows with it", home && fn && !st.buttons);
+	NSEvent * (^side)(BOOL, NSWindow *) = ^(BOOL d, NSWindow *w) { // the fourth button, a thumb's
+		CGEventRef c = CGEventCreateMouseEvent(NULL, d ? kCGEventOtherMouseDown : kCGEventOtherMouseUp, CGPointZero, 3);
+		CGEventSetIntegerValueField(c, 51, w.windowNumber);
+		NSEvent *e = [NSEvent eventWithCGEvent:c];
+		CFRelease(c);
+		return e;
+	};
+	[k handle:side(YES, nil)];
+	BOOL thumb = st.buttons == CHIAKI_CONTROLLER_BUTTON_PYRAMID;
+	spin(.06);
+	[k handle:side(NO, nil)];
+	want([@"a side button of a mouse: " stringByAppendingString:[Keys nameOf:1003]], thumb && !st.buttons);
+	[k remove];
+	k.speed = k.trackSpeed = 1;
 	k.captured = NO;
 	NSDictionary *mine2 = [ud dictionaryForKey:@"profiles"]; // up to version 0.13.0 there was one speed for both
 	[ud setObject:@{@"gta5" : @{@"speed" : @3, @"dead" : @.3}, @"gta6" : @{@"invert" : @YES}} forKey:@"profiles"];
@@ -2258,7 +2537,8 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	kept1 &= next.speed == 1 && next.trackSpeed == 3 && next.trackDead == .3;
 	[next choose:@"gta6"];
 	want(@"a speed set before goes to both, then each has its own; untouched ones are at 100%",
-	     kept1 && next.speed == 1 && next.trackSpeed == 1 && next.dead == DEAD && next.trackDead == DEAD);
+	     kept1 && next.speed == 1 && next.trackSpeed == 1 && next.dead == DEAD && next.trackDead == DEAD && next.aimSpeed == 1 &&
+	         next.upSpeed == 1 && ![next stays:@"l2" layout:0]);
 	[ud setObject:mine2 forKey:@"profiles"];
 	[ud setObject:@"gta5" forKey:@"profile"];
 	// 3. settings window: the drawn controller
@@ -2530,6 +2810,95 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	push(@"start:");
 	want([@"without a mouse the right stick is asked too: " stringByAppendingString:asks()], [asks() hasPrefix:@"1 of 27."]);
 	push(@"stop:");
+	// the settings for both, press once, scrolling, Fn and Caps Lock
+	[k choose:@"gta5"];
+	NSSlider *asl = cell(2, 2), *usl = cell(2, 5);
+	double centre = (asl.doubleValue - asl.minValue) / (asl.maxValue - asl.minValue);
+	drag(asl, log(.5));
+	drag(usl, 9);
+	NSString *aT = [(NSTextField *)cell(2, 3) stringValue], *uT = [(NSTextField *)cell(2, 6) stringValue];
+	want([NSString stringWithFormat:@"while aiming %@, up and down %@, 100%% is in the middle", aT, uT],
+	     fabs(centre - .5) < .01 && k.aimSpeed == .5 && k.upSpeed == 5 && k.speed == 1 && k.trackSpeed == 1 && [aT isEqual:@"50%"] &&
+	         [uT isEqual:@"500%"] && [Keys new].aimSpeed == .5);
+	drag(asl, log(1.04));
+	drag(usl, log(.96));
+	want(@"next to 100% they stop there too", k.aimSpeed == 1 && k.upSpeed == 1);
+	NSButton *tick = [ed valueForKey:@"_stay"];
+	NSView *line = tick.superview;
+	NSString *longest = @"";
+	double wide = 0;
+	BOOL seen = YES;
+	for (NSString *a in Keys.actions) {
+		[cap(a) performClick:nil];
+		[ed.window.contentView layoutSubtreeIfNeeded];
+		seen &= tick.hidden == [a isEqual:@"layout"];
+		if (line.fittingSize.width > wide) {
+			wide = line.fittingSize.width;
+			longest = note();
+		}
+	}
+	want([NSString stringWithFormat:@"the line for one button fits, %.0f of %.0f points: %@", wide, NSWidth(pad.frame), longest],
+	     seen && wide > 700 && wide <= NSWidth(pad.frame));
+	mouse(NSEventTypeLeftMouseDown, 200, 50);
+	[tick performClick:nil];
+	want([NSString stringWithFormat:@"press once to hold, while the button still waits: %@", cap(@"l2").toolTip],
+	     [k stays:@"l2" layout:0] && ![k stays:@"l2" layout:1] && [cap(@"l2").title isEqual:@"Press…"] && flagOf(cap(@"l2"), @"stays") &&
+	         !flagOf(cap(@"r2"), @"stays"));
+	[self shot:ed.window.contentView to:[png stringByReplacingOccurrencesOfString:@".png" withString:@"-hold.png"]];
+	[tick performClick:nil];
+	want(@"and off", ![k stays:@"l2" layout:0] && tick.state == NSControlStateValueOff);
+	mouse(NSEventTypeLeftMouseDown, 787, 251);
+	NSEvent *up2 = roll(0, 1, NO, 0, 0, ed.window), *down2 = roll(0, -1, NO, 0, 0, ed.window);
+	for (int i = 0; i < 4; i++) ate = give(up2);
+	BOOL shines = flagOf(cap(@"o"), @"lit");
+	spin(.35);
+	want([NSString stringWithFormat:@"scrolling is an answer too (\"%@\"), then it lights up", cap(@"o").title],
+	     ate && [k code:@"o" slot:0 layout:0] == WHEEL_CODE && [cap(@"o").title hasPrefix:@"Scroll ↑"] && shines &&
+	         !flagOf(cap(@"o"), @"lit"));
+	mouse(NSEventTypeLeftMouseDown, 470, 300);
+	want(@"a click past the buttons ends it, Set All Keys is there again", ![[ed valueForKey:@"_start"] isHidden] && slot(0).hidden);
+	spin(.1);
+	push(@"start:");
+	for (int i = 0; i < 5; i++) give(down2);
+	want(@"in a row one movement answers one button", [k code:@"lu" slot:0 layout:0] == WHEEL_CODE + 1 && waits(@"ll"));
+	for (int i = 0; i < 40; i++) give(roll(1, 10, YES, i ? 2 : 1, 0, ed.window));
+	want(@"so does a swipe with two fingers", [k code:@"ll" slot:0 layout:0] == WHEEL_CODE && waits(@"ld"));
+	NSEvent * (^mod)(int, NSUInteger) = ^(int c, NSUInteger fl) {
+		return [NSEvent keyEventWithType:NSEventTypeFlagsChanged
+		                        location:NSZeroPoint
+		                   modifierFlags:fl
+		                       timestamp:0
+		                    windowNumber:ed.window.windowNumber
+		                         context:nil
+		                      characters:@""
+		     charactersIgnoringModifiers:@""
+		                       isARepeat:NO
+		                         keyCode:c];
+	};
+	give(mod(57, NSEventModifierFlagCapsLock));
+	want(asks(), [asks() hasPrefix:@"Caps Lock can't"] && waits(@"ld"));
+	give(mod(55, NSEventModifierFlagCommand));
+	give(mod(56, NSEventModifierFlagCommand | NSEventModifierFlagShift | 0x2));
+	give(mod(56, NSEventModifierFlagCommand));
+	give(mod(55, 0));
+	want(@"⇧⌘ is a shortcut, not a key", waits(@"ld"));
+	push(@"stop:");
+	push(@"undo:");
+	mouse(NSEventTypeLeftMouseDown, 787, 251);
+	give(mod(63, NSEventModifierFlagFunction));
+	BOOL still = waits(@"o");
+	tap(96);
+	give(mod(63, 0));
+	want(@"Fn with F5 is F5", still && [k code:@"o" slot:0 layout:0] == 96);
+	mouse(NSEventTypeLeftMouseDown, 787, 251);
+	give(mod(63, NSEventModifierFlagFunction));
+	give(mod(63, 0));
+	want(@"Fn alone is Fn", [k code:@"o" slot:0 layout:0] == 63 && [cap(@"o").title hasPrefix:@"Fn"]);
+	mouse(NSEventTypeLeftMouseDown, 787, 251);
+	give(side(YES, ed.window));
+	want(@"and a side button is taken too", [k code:@"o" slot:0 layout:0] == 1003 && [cap(@"o").title hasPrefix:@"Mouse 4"]);
+	give(side(NO, ed.window));
+	[k reset:0];
 	// keys as a file
 	[k choose:@"gta6"];
 	[k set:32 action:@"lu" slot:0 layout:0];
@@ -2537,15 +2906,19 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	k.speed = 1.7;
 	k.trackSpeed = 2.4;
 	k.quick = YES;
+	k.aimSpeed = .6;
+	k.upSpeed = 1.5;
+	[k stay:YES action:@"l2" layout:0];
+	[k stay:YES action:@"o" layout:1];
 	NSData *file1 = [k file];
 	NSDictionary *inside = [NSJSONSerialization JSONObjectWithData:file1 options:0 error:nil], *foot = [k keysOf:0], *drive = [k keysOf:1];
 	want([@"the file holds only: "
 	         stringByAppendingString:[[inside.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]],
-	     [[NSSet setWithArray:inside.allKeys]
-	         isEqual:[NSSet setWithArray:@[
-		         @"consoleshift-keys", @"name", @"game", @"layouts", @"speed", @"dead", @"invert", @"quick", @"trackspeed", @"trackdead"
-	         ]]]);
-	k.speed = k.trackSpeed = 1;
+	     [[NSSet setWithArray:inside.allKeys] isEqual:[NSSet setWithArray:@[
+		                                          @"consoleshift-keys", @"name", @"game", @"layouts", @"speed", @"dead", @"invert",
+		                                          @"quick", @"trackspeed", @"trackdead", @"aimspeed", @"upspeed", @"stay"
+	                                          ]]]);
+	k.speed = k.trackSpeed = k.aimSpeed = k.upSpeed = 1;
 	k.quick = NO;
 	[k reset:0];
 	[k reset:1];
@@ -2563,10 +2936,12 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	if (got) [k take:got];
 	want([NSString stringWithFormat:@"read back as \"%@\", speed %.1f", [k nameOf:k.profile], k.speed],
 	     got && !why && [k isOwn:k.profile] && [[k nameOf:k.profile] isEqual:@"GTA VI 2"] && same(foot, 0) && same(drive, 1) &&
-	         k.speed == 1.7 && k.trackSpeed == 2.4 && k.quick);
+	         k.speed == 1.7 && k.trackSpeed == 2.4 && k.quick && k.aimSpeed == .6 && k.upSpeed == 1.5 && [k stays:@"l2" layout:0] &&
+	         ![k stays:@"l2" layout:1] && [k stays:@"o" layout:1] && ![k stays:@"o" layout:0]);
 	NSString *added = k.profile;
 	[k choose:@"gta6"];
-	want(@"the ready-made profile is untouched", [k code:@"lu" slot:0 layout:0] == 13 && k.speed == 1 && !k.quick);
+	want(@"the ready-made profile is untouched",
+	     [k code:@"lu" slot:0 layout:0] == 13 && k.speed == 1 && !k.quick && k.aimSpeed == 1 && ![k stays:@"l2" layout:0]);
 	[k take:[[Keys new] read:file1 problem:&why]];
 	want(@"the same file twice is one profile", k.profiles.count == had + 1 && [k.profile isEqual:added]);
 	NSString *lng = [@"" stringByPaddingToLength:500 withString:@"Long name " startingAtIndex:0];
@@ -2590,6 +2965,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	}
 	NSString *odd = [NSString
 	    stringWithFormat:@"{\"consoleshift-keys\": 1, \"game\": \"gta6\", \"name\": \"\\n\\u202e%@\", \"speed\": 1e300, \"dead\": -5, "
+	                     @"\"aimspeed\": -1, \"upspeed\": \"x\", \"stay\": [[\"fly\", 3, \"layout\", \"l2\"], 7], "
 	                     @"\"extra\": {}, \"layouts\": [{\"lu\": [13, 13, 14], \"ld\": [13, 99999], \"ll\": [-7, 500], \"fly\": [3]}]}",
 	                     lng];
 	got = [k read:[odd dataUsingEncoding:NSUTF8StringEncoding] problem:&why];
@@ -2600,6 +2976,17 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	         [k nameOf:k.profile].length <= 60 && [[k nameOf:k.profile] hasPrefix:@"Long name"] && [k code:@"lu" slot:0 layout:0] == 13 &&
 	         [k code:@"lu" slot:1 layout:0] == -1 && [k code:@"ld" slot:0 layout:0] == -1 && [k code:@"ll" slot:0 layout:0] == -1 &&
 	         [k code:@"r2" slot:0 layout:1] == 13);
+	want(@"and so are the newer ones",
+	     k.aimSpeed == .2 && k.upSpeed == 1 && [k stays:@"l2" layout:0] && ![k stays:@"layout" layout:0] && ![k stays:@"l2" layout:1]);
+	[k remove];
+	NSMutableDictionary *old13 = [inside mutableCopy]; // from version 0.13
+	[old13 removeObjectsForKeys:@[ @"aimspeed", @"upspeed", @"stay" ]];
+	got = [k read:[NSJSONSerialization dataWithJSONObject:old13 options:0 error:nil] problem:&why];
+	if (got) [k take:got];
+	BOOL plain = got && same(foot, 0) && k.speed == 1.7 && k.aimSpeed == 1 && k.upSpeed == 1 && ![k stays:@"l2" layout:0];
+	NSString *first13 = k.profile;
+	[k take:[[Keys new] read:[NSJSONSerialization dataWithJSONObject:old13 options:0 error:nil] problem:&why]];
+	want(@"a file of version 0.13 works as it did, and twice is one profile", plain && [k.profile isEqual:first13]);
 	[k remove];
 	[k choose:added];
 	[k remove];
@@ -2721,6 +3108,19 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 		                        clickCount:1
 		                          pressure:1];
 	};
+	void (^command)(NSString *, int, BOOL) = ^(NSString *n, int c, BOOL rep) {
+		[NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown
+		                                        location:NSZeroPoint
+		                                   modifierFlags:NSEventModifierFlagCommand
+		                                       timestamp:0
+		                                    windowNumber:self.win.windowNumber
+		                                         context:nil
+		                                      characters:n
+		                     charactersIgnoringModifiers:n
+		                                       isARepeat:rep
+		                                         keyCode:c]
+		         atStart:NO];
+	};
 	self.accounts = [@[ [@{@"uid" : @"A", @"name" : @"Living Room"} mutableCopy], [@{@"uid" : @"B", @"name" : @"Guest"} mutableCopy] ]
 	    mutableCopy];
 	self.watching = @"Living Room";
@@ -2775,18 +3175,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 					[NSApp postEvent:key(13, NO, 0, NO) atStart:NO];
 				}
 				if (i == 172) printf("released: %d\n", st.left_y);
-				if (i == 174)
-					[NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown
-					                                        location:NSZeroPoint
-					                                   modifierFlags:NSEventModifierFlagCommand
-					                                       timestamp:0
-					                                    windowNumber:self.win.windowNumber
-					                                         context:nil
-					                                      characters:@"-"
-					                     charactersIgnoringModifiers:@"-"
-					                                       isARepeat:NO
-					                                         keyCode:27]
-					         atStart:NO];
+				if (i == 174) command(@"-", 27, NO);
 				if (i == 178) now("⌘- through the app");
 				if (i == 180) [self mouseFaster:nil];
 				if (i == 190) now("⌘=");
@@ -2842,6 +3231,26 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 					[self.win.contentView layoutSubtreeIfNeeded];
 					want(@"with nothing in the corner the tip is at the very top", !self.hint.hidden && self.hintTop.constant == 6);
 				}
+				if (i == 340 || i == 370 || i == 400) [self grabMouse]; // another test may have come to the front
+				if (i == 340) {
+					atomic_store(&gRunning, true); // as if a session was on
+					atomic_store(&gWant, true);
+					command(@"q", 12, NO);
+				}
+				if (i == 345) command(@"q", 12, YES);
+				if (i == 370) {
+					want(@"⌘Q in a game only asks the first time, however long it is held",
+					     [self.badgeText.stringValue isEqual:@"Press ⌘Q again to quit"] && self->_locked && !atomic_load(&gStopping));
+					command(@"l", 37, NO);
+				}
+				if (i == 400) {
+					want(@"so does ⌘L", [self.badgeText.stringValue hasPrefix:@"Press ⌘L again"] && atomic_load(&gWant));
+					command(@"l", 37, NO);
+				}
+				if (i == 430) {
+					want(@"the second time it is done", !atomic_load(&gWant));
+					atomic_store(&gRunning, false);
+				}
 				if (i == 545) want(@"the tip is there for a few seconds", !self.hint.hidden);
 				if (i == 635) want(@"and goes by itself, the delay stays", self.hint.hidden && fabs(self.player.delay - 1) < .001);
 				if (i == 640) {
@@ -2849,7 +3258,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 					now("back to accounts");
 					want(@"with two accounts the first screen tells which one to choose", !self.homeNote.hidden);
 					[self shot:self.win.contentView to:[png stringByReplacingOccurrencesOfString:@".png" withString:@"-home.png"]];
-					printf("end\n");
+					printf("keys done\n");
 					fflush(stdout);
 					exit(bad);
 				}

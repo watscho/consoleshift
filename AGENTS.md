@@ -48,7 +48,10 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Controller, vibration, triggers | `src/Input/Gamepad.m`, `src/App/App+Controller.m` |
 | Keyboard and mouse | `src/Input/Keys.m`, `src/App/App+Keyboard.m` |
 | How mouse movement becomes speed, Quicker mouse | `src/Input/Moves.m` |
-| Mouse or trackpad: which one it is, their own speeds | `notice:` and `look` in `src/Input/Keys.m` |
+| Mouse or trackpad: which one it is, their own speeds, aiming, up and down | `notice:` and `look` in `src/Input/Keys.m` |
+| Wheel, scrolling with two fingers | `wheel:` and `roll:` in `src/Input/Keys.m`, the rule: `slide` in `src/Input/Moves.m` |
+| Press once to hold | `_stay` in `src/Input/Keys.m` |
+| Shortcuts of macOS during a game | `src/Input/Shortcuts.m`, `keysEvent:` in `src/App/App+Keyboard.m` |
 | What macOS has set for the trackpad | `src/Input/Trackpad.m` |
 | Driving keys in a car | `carSign` and `weigh` in `src/Input/Gamepad.m`, `car:` in `src/App/App+Keyboard.m` |
 | Typing on the PS5 | `src/App/App+Typing.m` |
@@ -114,7 +117,11 @@ decides itself).
   `chiaki_ctrl_send_message`, see `tellMic`.
 - Tests never open the real microphone: `Mic.pretend`. A new build has a new signature, so macOS asks for the microphone again.
 - The cursor is captured with `CGAssociateMouseAndMouseCursorPosition`. Every way out of the game has to call `freeMouse`, or the user is left without
-  a cursor.
+  a cursor, and without the shortcuts of macOS in every program, see `Shortcuts.m`.
+- A window does not get the release of a key while ⌘ is down, a local event monitor does. So ⌘ alone lets no key go, see `handle:`.
+- `CGEventSourceKeyState` asks macOS about the permission to listen to the keyboard, which the app does not have. It is no way to check a key.
+- With Shift down AppKit turns the wheel sideways, and `scrollingDelta` follows Natural scrolling, see `wheel:`.
+- On a MacBook Fn with an arrow comes as Home, End, Page Up or Page Down, see `plain`.
 - A synthetic mouse event has button number 0, so `+[Keys mouse:]` goes by the event type.
 - Events of a built-in trackpad have the subtype `NSEventSubtypeTouch`, moves and clicks alike, and come 125 times a second. Checked on a real one.
   A Magic Mouse and an ordinary mouse were not checked.

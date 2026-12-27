@@ -1,5 +1,6 @@
 // Playing with the keyboard and mouse: capturing and releasing the cursor
 #import "AppInternal.h"
+#import "Shortcuts.h"
 
 @implementation App (Keyboard)
 
@@ -13,8 +14,9 @@
 	[self leaveMini];
 	_kb = YES;
 	[self syncPad];
-	LogLine(@"keyboard play: 1, mouse %.2f, dead zone %.2f, trackpad %.2f, dead zone %.2f, layout: %@", self.keys.speed, self.keys.dead,
-	        self.keys.trackSpeed, self.keys.trackDead, self.keys.layouts[self.keys.layout]);
+	Keys *k = self.keys;
+	LogLine(@"keyboard play: 1, mouse %.2f, dead zone %.2f, trackpad %.2f, dead zone %.2f, aiming %.2f, up and down %.2f, layout: %@",
+	        k.speed, k.dead, k.trackSpeed, k.trackDead, k.aimSpeed, k.upSpeed, k.layouts[k.layout]);
 	[self grabMouse];
 	[self showTip];
 }
@@ -64,6 +66,8 @@
 	CGAssociateMouseAndMouseCursorPosition(false);
 	[NSCursor hide];
 	NSEvent.mouseCoalescingEnabled = NO;
+	BOOL cmd = (NSApp.currentEvent.modifierFlags & NSEventModifierFlagCommand) != 0;
+	macShortcuts(cmd); // after ⌘K it may still be down, and ⌘Tab comes next
 }
 
 - (void)freeMouse {
@@ -75,12 +79,29 @@
 	CGAssociateMouseAndMouseCursorPosition(true);
 	[NSCursor unhide];
 	NSEvent.mouseCoalescingEnabled = YES;
+	macShortcuts(YES);
+}
+
+// With a thumb on Space, Command is one key away, and Q belongs to the game. So a slip must not end it: the first time only asks.
+- (BOOL)slip:(NSString *)question {
+	NSEvent *e = NSApp.currentEvent;
+	if (!_locked || e.type != NSEventTypeKeyDown || !(e.modifierFlags & NSEventModifierFlagCommand)) return NO;
+	if (e.isARepeat) return YES; // the first press is still down
+	if ([question isEqual:_slip] && CACurrentMediaTime() < _slipEnd) return NO;
+	_slip = question;
+	_slipEnd = CACurrentMediaTime() + 3;
+	[self toast:question];
+	return YES;
 }
 
 - (NSEvent *)keysEvent:(NSEvent *)e {
 	if (!_noLock) [self.keys notice:e];        // a test builds its own events
 	if (!_kb || !self.typing.hidden) return e; // a text for the PS5 is being typed
-	if (_locked) return [self.keys handle:e] ? nil : e;
+	if (_locked) {
+		if (!_noLock && e.type == NSEventTypeFlagsChanged) // ⌘Tab, ⌘Space and screenshots work in the game too
+			macShortcuts((e.modifierFlags & NSEventModifierFlagCommand) != 0);
+		return [self.keys handle:e] ? nil : e;
+	}
 	if (e.type != NSEventTypeLeftMouseDown || e.window != self.win || !self.home.hidden || (!self.win.isKeyWindow && !_noLock)) return e;
 	NSView *c = self.win.contentView, *h = [c hitTest:[c.superview convertPoint:e.locationInWindow fromView:nil]];
 	if (!h || [h isDescendantOf:self.hud] || [h isDescendantOf:self.hint] || [h isKindOfClass:NSControl.class])

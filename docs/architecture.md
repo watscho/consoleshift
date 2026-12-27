@@ -10,7 +10,7 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
 | `src/App/` | The window, menus and the course of a session. One `App` object split into categories, one file per topic |
 | `src/Console/` | Finding and waking the PS5, stored accounts, quality settings, the way to the router |
 | `src/Video/` | `Player` shows the stream with a delay, `Sharper` enlarges it, `Recorder` writes it to files |
-| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it) |
+| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it), `Shortcuts` (switches off those of macOS during a game) |
 | `src/Support/` | The log and stand-ins for the internet part of chiaki-ng |
 | `resources/` | Info.plist, the icon, licences of OpenSSL and Opus |
 | `scripts/` | Everything `make` calls, and the drawings |
@@ -69,7 +69,17 @@ mouse** it takes 16 ms while the mouse sends enough reports. With 16 ms for ever
 does so half of the time; `make test ONLY=mouse` prints the comparison to `build/test/results/mouse/output.txt`. A press lasts at least 50 ms and
 the pause before the next one at least 35 ms, or a game could miss them. Quicker presses wait for their turn, at most two of them, see `step:`.
 The mouse and the trackpad are measured apart, each with its own speed and smallest move, and the two tilts are added. macOS marks the events of
-a trackpad, see `notice:`. Its tracking speed is already in the movement it reports.
+a trackpad, see `notice:`. Its tracking speed is already in the movement it reports. The speed up and down counts before the tilt is taken, the
+speed while aiming only while L2 is held in the first layout.
+
+Scrolling becomes presses of four keys of its own. One event of a wheel is one notch, however large macOS makes it. Fingers slide, so `slide` in
+`Moves.m` cuts their way into steps: the first after 30 points, the next ones after 80 and not sooner than 0.2 s. On a built-in trackpad most of 15
+real swipes were 96 to 239 points long and all lasted 45 to 150 ms, so each is one step. What rolls on by itself afterwards is left out. Turning
+back drops the presses that still wait.
+
+While the game has the mouse, `Shortcuts.m` switches off the shortcuts of macOS for the whole Mac, and back on while Command is down. The call for it is
+private and ends with the process, also when that is killed. If the main thread hangs, another thread switches them on again after two
+seconds, or nobody could leave with ⌘Tab.
 
 **Typing.** When a game or the system opens the on-screen keyboard, the PS5 tells the session, and `App+Typing.m` shows a text field. Every change
 goes out as the whole text. The PS5 answers with the text it has now, and answers to older changes are skipped. Return accepts the text, Esc

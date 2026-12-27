@@ -218,6 +218,7 @@ App *gApp;
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a {
 	if (!atomic_load(&gRunning)) return NSTerminateNow;
+	if ([self slip:@"Press ⌘Q again to quit"]) return NSTerminateCancel;
 	atomic_store(&gStopping, true);
 	atomic_store(&gWant, false);
 	[self say:@"Disconnecting…"];

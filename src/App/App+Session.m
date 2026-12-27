@@ -56,7 +56,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 @implementation App (Session)
 
 - (void)disconnect:(id)x {
-	if (!atomic_load(&gRunning)) return;
+	if (!atomic_load(&gRunning) || [self slip:@"Press ⌘L again to go back to the accounts"]) return;
 	atomic_store(&gWant, false);
 	[self say:@"Disconnecting…"];
 	self.cancelBtn.hidden = YES;

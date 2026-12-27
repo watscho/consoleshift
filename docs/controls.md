@@ -22,8 +22,8 @@
 | ⌘= ⌘- | Mouse or trackpad faster or slower, the one you moved last |
 | ⇧⌘H | The PS button |
 | ⌘N | Add an account |
-| ⌘L | Back to the account list |
-| ⌘Q | Quit. Closing the window leaves the menu bar icon |
+| ⌘L | Back to the account list. While you play with the keyboard, press it twice |
+| ⌘Q | Quit, also twice while you play with the keyboard. Closing the window leaves the menu bar icon |
 
 Connect with the account that the game is running under. The PS5 passes your keys and buttons on in the name of the account chosen in ConsoleShift, and a
 game started by another account does not react to them.
@@ -64,6 +64,10 @@ play, press ⌘↩ to accept it, or wait and it goes away. To switch these lines
 
 Press **⌘K** while watching. The cursor hides and the mouse or the trackpad becomes the right stick. If you switch to another app, the cursor comes
 back. Click the picture to give the mouse to the game again. Press ⌘K once more to stop.
+
+While the game has the mouse, the shortcuts of macOS that work without Command are off, in every app. Otherwise Control with an arrow would take
+you to another desktop. Those with Command work as always: ⌘Tab, ⌘Space, screenshots. If your thumb touches Command by accident, you keep
+running.
 
 Choose your game next to **Keyboard** on the first screen, or in **Keyboard → Game** (⌘1 to ⌘9) while you play. The controller and the settings
 of the game stay as they are: ConsoleShift puts the keys of the PC version on the default PS5 buttons of the same actions.
@@ -115,7 +119,7 @@ only, take the tick off **Keyboard → Driving Keys in a Car**. In the other gam
 | Elden Ring | Shift is the strong attack and Control the skill, on a computer they are Shift + click |
 | Marvel's Spider-Man 2 | Shift swings and runs, T parries, E shoots webs, 1 heals |
 | Hogwarts Legacy | Hold the left button and press 1 to 4 for spells. The ancient magic finisher is Tab and Z together |
-| Minecraft | 1 and 2 go along the hotbar. The mouse wheel does nothing |
+| Minecraft | The mouse wheel goes along the hotbar, or 1 and 2 |
 | EA SPORTS FC | Arrows run, W A S D are the four buttons, E sprints, I J K L are the right stick |
 | Classic | Arrows are the D-pad, W △, A □, S ✕, D ○, Q L1, E R1, Z L2, C R2. I J K L are the left stick |
 | No Mouse | W A S D move, arrows look, J K L I are □ ✕ ○ △ |
@@ -132,10 +136,18 @@ Open **Keyboard → Keyboard and Mouse Settings…** (⌘,), or press **Set Keys
 
 1. Choose the game at the top, and the layout if it has two.
 2. Click a button on the drawn controller. It turns orange.
-3. Press a key or the right mouse button. To choose the left mouse button, click the same place again.
+3. Press a key or the right mouse button, or scroll. To choose the left mouse button, click the same place again.
 4. Under the drawing you can add a second key or leave the button empty.
 
 Press any key to see what it does: its button lights up. **Reset This Layout** brings back the ready-made keys.
+
+**Press once to hold**, next to the keys of a button, saves your fingers: one press holds the button, the next one lets it go. With it on L2 you
+click once to aim and once more to stop, which helps most on a trackpad. Such buttons have a blue frame. When the mouse leaves the game or the
+layout changes, all of them are let go.
+
+**Fn** can be a key too. If macOS opens something when you press it, for example emoji, choose **Do Nothing** next to **Press 🌐 key to** in **System
+Settings → Keyboard**. Caps Lock cannot be a key, because macOS does not tell when it is let go. The side buttons of a mouse are called **Mouse 4**
+and **Mouse 5**. Fn and the side buttons were not tried on real ones yet.
 
 To set the whole layout at once, press **Set All Keys**. The buttons turn orange one after another, and you only press the keys:
 
@@ -154,7 +166,14 @@ mouse and trackpad settings.
 
 Under the drawing the mouse and the trackpad have a row each, with their own **Speed** and **Smallest move**. ConsoleShift sees by itself which of the
 two you move and uses its settings. Its name in the window is blue. Both speeds start at 100%. If you had changed the speed before version
-0.13.1, both begin with that speed. **Invert up and down** and the keys are the same for both.
+0.13.1, both begin with that speed.
+
+The third row and the keys are the same for both:
+
+- **While aiming** is the part of the speed that is left while L2 is held. At 50% you aim twice as slowly. In a car it changes nothing, because L2 is
+  the brake there.
+- **Up and down** is the speed in this direction, compared with the one to the sides.
+- **Invert up and down** turns this direction around.
 
 The trackpad works in the game as you have set it in macOS:
 
@@ -164,9 +183,19 @@ The trackpad works in the game as you have set it in macOS:
 | Tap to click | A tap is the left button. If shots go off by accident, turn it off |
 | Secondary click | The right button, for example with two fingers |
 
-**Trackpad in macOS…** opens these settings. They apply to the whole Mac, not only to the game. Scrolling does nothing in the game.
+**Trackpad in macOS…** opens these settings. They apply to the whole Mac, not only to the game. Swipes with three or four fingers stay with macOS.
+If they take you out of the game, turn them off there under **More Gestures**.
 
 A Magic Mouse has a surface for fingers too and may count as a trackpad. This was not tried. Move it and look which name turns blue.
+
+### Scrolling
+
+The mouse wheel, or two fingers on the trackpad, are four more keys: **Scroll Up**, **Scroll Down**, **Scroll Left** and **Scroll Right**. Put them on
+any button like a key. One notch of the wheel is one press, and so is one swipe. If you keep sliding, more presses follow, up to five a second. Up is
+away from you, whatever **Natural scrolling** is set to in macOS.
+
+Of the ready-made profiles only Minecraft uses scrolling. The wheel itself was tried only with simulated events, two fingers were measured on a
+trackpad.
 
 ### Share your keys
 
@@ -175,16 +204,21 @@ A Magic Mouse has a surface for fingers too and may count as a trackpad. This wa
    nothing about your accounts or your PS5.
 3. Your friend opens the file with a double click, or with **…** → **Open from File…**, and presses **Add**.
 
-The keys become a new profile, so nothing your friend has is replaced. Both of you need a version of ConsoleShift that has these commands.
+The keys become a new profile, so nothing your friend has is replaced. Both of you need a version of ConsoleShift that has these commands. Before
+0.14.0 it does not know scrolling, **Press once to hold**, **While aiming** and **Up and down**, and opens the rest.
 
 ### If aiming feels wrong
 
 - Change the speed while playing: ⌘= and ⌘-. It is the speed of the one you moved last, the mouse or the trackpad. It starts at 100% and goes up to
   1000%. A trackpad may need more than a mouse.
+- If only aiming with L2 is too quick or too slow, change **While aiming** in the same window. If the camera goes slower up and down than to the
+  sides, raise **Up and down**.
 - If the game ignores small movements, raise **Smallest move** in the same window, but only until the game reacts. At 100% every movement
   turns the camera at full speed, and exact aiming is impossible.
 - If the camera goes on a little after you stop the mouse, tick **Quicker mouse** in the same window. It is made for mice that send 500 or more
   reports a second, as most gaming mice do. With a mouse of 125 reports nothing changes. If the camera shakes with it, take the tick off.
+- With a mouse, macOS makes quick movements go further than slow ones. To switch this off, open **System Settings → Mouse → Advanced…** and turn off
+  **Pointer acceleration**. It was not tried with ConsoleShift yet.
 - In the game raise the camera sensitivity and lower the stick dead zone, if it has these settings.
 
 For the PS5 this is an ordinary controller, so the camera turns no faster than with a stick and aiming is not as exact as on a computer.

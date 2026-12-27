@@ -44,3 +44,25 @@ void speedOf(Moves *m, double now, double window, bool quick, double *x, double 
 	*x /= window;
 	*y /= window;
 }
+
+int stepTo(double x, double y) {
+	if (!x && !y) return -1;
+	return fabs(y) >= fabs(x) ? (y > 0 ? STEP_UP : STEP_DOWN) : x > 0 ? STEP_LEFT : STEP_RIGHT;
+}
+
+// Measured on a built-in trackpad: one swipe is 96 to 239 points long and lasts 45 to 150 ms. It has to be one step, like a notch of a
+// wheel. Whoever keeps sliding gets more of them, five a second at most.
+#define SOON 30.0  // points to the first step; two fingers that only click move less
+#define LATER 80.0 // points to each of the next ones
+#define REST 0.2   // time from one to the next, s
+int slide(Slide *s, double now, bool begins, double x, double y) {
+	if (begins || now - s->last > REST) *s = (Slide){0}; // programs that make a wheel smooth do not tell when it begins
+	s->last = now;
+	s->x += x;
+	s->y += y;
+	if (fmax(fabs(s->x), fabs(s->y)) < (s->step ? LATER : SOON) || (s->step && now - s->step < REST)) return -1;
+	int d = stepTo(s->x, s->y);
+	s->x = s->y = 0;
+	s->step = now;
+	return d;
+}

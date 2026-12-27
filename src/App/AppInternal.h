@@ -69,8 +69,10 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	BOOL _iconOpen; // the menu of the menu bar icon is open
 	BOOL _mayWake, _wakeFailed, _polling;
 	// keyboard and mouse
-	BOOL _kb;     // playing with the keyboard
-	BOOL _locked; // the game has the mouse now
+	BOOL _kb;        // playing with the keyboard
+	BOOL _locked;    // the game has the mouse now
+	NSString *_slip; // what a slip of the thumb was asked, and until when a second press does it
+	double _slipEnd;
 	// typing on the PS5
 	BOOL _typeOpen;   // its keyboard is open
 	int _typeWait;    // changes it has not answered yet
@@ -200,6 +202,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)stopKeys;
 - (void)grabMouse;
 - (void)freeMouse;
+- (BOOL)slip:(NSString *)question;
 - (NSEvent *)keysEvent:(NSEvent *)e;
 - (void)editKeys:(id)x;
 - (void)pickProfile:(NSMenuItem *)i;

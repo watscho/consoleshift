@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.14.0
+
+- The mouse wheel and scrolling with two fingers can be put on any button, like a key: Scroll Up, Down, Left and Right. A notch is one press, and so
+  is a swipe. In Minecraft the wheel goes along the hotbar. Z and X no longer do, 1 and 2 stay. The wheel was tried only with simulated events
+- **While aiming** and **Up and down** in Keyboard and Mouse Settings: how quick the camera is while L2 is held, and in the vertical direction. Both
+  start at 100%, so nothing changes until you touch them
+- **Press once to hold**, for any button: one press holds it, the next one lets it go. For example, aiming on a trackpad without keeping two fingers
+  down
+- While you play with the keyboard, shortcuts of macOS without Command are off, for example Control with an arrow, which goes to another desktop.
+  ⌘Tab, ⌘Space and screenshots stay on
+- Touching Command by accident no longer stops you in the middle of a run, and a key you hold does not become a shortcut such as ⌘R. ⌘Q and ⌘L
+  want a second press while the game has the mouse
+- Fn can be a key
+- The new settings go into files with keys. Versions 0.11.0 to 0.13.1 open such files without them, and older files work as they did
+
 ## 0.13.1
 
 - When frames get lost or come late, ConsoleShift says on which side of the router the trouble is: the PS5's or the Mac's. The line at the top names

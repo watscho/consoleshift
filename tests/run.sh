@@ -35,10 +35,11 @@ start log        10 'log ok'                         --logtest
 start side       20 'side ok'                        --sidetest
 start nickname   20 'window closed: searching 0'     --nicktest
 start mouse      10 'mouse ok'                       --mousetest
+start shortcuts  15 'shortcuts ok'                   --shortcuttest
 start presets    20 'presets ok'                     --presettest "$OUT/presets.png"
 start sound      20 'slider 0.35 -> 0.35'            --soundtest "$OUT/sound.png"
 start home       20 'volume up: '                    --hometest "$OUT/home.png"
-start keyboard   45 'keys ok'                        --keytest "$CLIPS/count.h265" "$OUT/keyboard.png"
+start keyboard   60 'keys done'                      --keytest "$CLIPS/count.h265" "$OUT/keyboard.png"
 start controller 45 'end'                            --padtest "$CLIPS/count.h265" "$OUT/controller.png"
 start playback   50 'playback ok'                         --selftest "$CLIPS/count.h265" 200 "$OUT/playback.png"
 start timing     45 'timing ok'                      --timingtest "$CLIPS/count.h265"
