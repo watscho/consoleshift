@@ -4,7 +4,7 @@
 #import "Moves.h"
 #import <QuartzCore/QuartzCore.h>
 
-enum { BTN, L2, R2, LEFT, RIGHT, WALK, LAYOUT };
+enum { BTN, L2, R2, LEFT, RIGHT, WALK, LAYOUT, TALK };
 static const struct {
 	const char *id, *title;
 	int kind;
@@ -38,8 +38,10 @@ static const struct {
     {"create", "Create", BTN, CHIAKI_CONTROLLER_BUTTON_SHARE},
     {"touch", "Touchpad", BTN, CHIAKI_CONTROLLER_BUTTON_TOUCHPAD},
     {"ps", "PS", BTN, CHIAKI_CONTROLLER_BUTTON_PS},
+    {"mic", "Talk in Voice Chat", TALK, 0}, // has no key until the user gives it one: nobody should be heard by surprise
 };
 #define N ((int)(sizeof A / sizeof *A))
+#define TALKING @"mic"
 #define CODES 1040
 #define HOLD 0.05   // shortest press, s: a trackpad tap lasts an instant and the game could miss it
 #define GAP 0.035   // shortest pause between two presses, s: a little more than one frame of a game at 30 fps
@@ -76,7 +78,8 @@ static const Game *game(NSString *id) {
 	double _next[CODES];                                          // when the game may get the next change
 	int _gen[CODES];
 	BOOL _stay[2][N], _on[N]; // actions that one press holds, by layout; which of them are held now
-	BOOL _aims;
+	int _talk[2];             // the keys for talking, see addTalk
+	BOOL _aims, _talks;
 	int _meant; // the key pressed after Command, so its repeats are a shortcut as well
 	Slide _slide;
 	Moves _moves[2]; // of the mouse, of the trackpad
@@ -311,6 +314,11 @@ static const struct {
 		BOOL own = [d[@"name"] isKindOfClass:NSString.class] && [d[@"game"] isKindOfClass:NSString.class] && game(d[@"game"]);
 		if (own || game(p)) _all[p] = [d mutableCopy];
 	}
+	NSArray *talk = [u arrayForKey:@"talk"];
+	for (int i = 0; i < 2; i++) {
+		id c = i < (int)talk.count ? talk[i] : nil;
+		_talk[i] = [c isKindOfClass:NSNumber.class] && [c intValue] >= 0 && [c intValue] < CODES ? [c intValue] : -1;
+	}
 	NSString *p = [u stringForKey:@"profile"];
 	if (!p || !(game(p) || _all[p])) p = @(GAMES[0].id);
 	[self load:[self moveOld] ?: p];
@@ -348,7 +356,7 @@ static int at(Map *m, NSString *a, int i) {
 	Map *m = [Map new];
 	for (NSString *a in Keys.actions) {
 		NSArray *v = s[a];
-		if (![v isKindOfClass:NSArray.class]) continue;
+		if (![v isKindOfClass:NSArray.class] || [a isEqual:TALKING]) continue;
 		NSMutableArray *ok = [NSMutableArray new];
 		for (id x in v)
 			if ([x isKindOfClass:NSNumber.class] && [x intValue] >= -1 && [x intValue] < CODES && ok.count < 2) [ok addObject:x];
@@ -362,7 +370,8 @@ static int at(Map *m, NSString *a, int i) {
 		id v = [s isKindOfClass:NSArray.class] && l < (int)[s count] ? s[l] : nil;
 		NSMutableArray *ok = [NSMutableArray new];
 		for (NSString *a in Keys.actions)
-			if (A[place(a)].kind != LAYOUT && [v isKindOfClass:NSArray.class] && [v containsObject:a]) [ok addObject:a];
+			if (A[place(a)].kind != LAYOUT && ![a isEqual:TALKING] && [v isKindOfClass:NSArray.class] && [v containsObject:a])
+				[ok addObject:a];
 		[out addObject:ok];
 	}
 	return out;
@@ -371,8 +380,33 @@ static int at(Map *m, NSString *a, int i) {
 	NSMutableArray *out = [@[ [NSMutableArray new], [NSMutableArray new] ] mutableCopy];
 	for (int l = 0; l < 2; l++)
 		for (int i = 0; i < N; i++)
-			if (_stay[l][i]) [out[l] addObject:@(A[i].id)];
+			if (_stay[l][i] && A[i].kind != TALK) [out[l] addObject:@(A[i].id)];
 	return out;
+}
+- (NSArray *)maps { // the keys of this profile, to be saved
+	NSMutableArray *out = [NSMutableArray new];
+	for (Map *m in _map) {
+		Map *d = [m mutableCopy];
+		[d removeObjectForKey:TALKING];
+		[out addObject:d];
+	}
+	return out;
+}
+// The keys for talking are the same in every game, unless a layout needs them for something else. They are kept apart from the profiles and
+// never get into a file: a file from somebody else must not open the microphone.
+- (void)addTalk {
+	for (int l = 0; l < (int)_map.count; l++) {
+		[_map[l] removeObjectForKey:TALKING];
+		int v[2];
+		for (int i = 0; i < 2; i++) v[i] = _talk[i] >= 0 && ![self user:_talk[i] layout:l] ? _talk[i] : -1;
+		_map[l][TALKING] = @[ @(v[0]), @(v[1]) ];
+	}
+	_stay[0][place(TALKING)] = _stay[1][place(TALKING)] = [NSUserDefaults.standardUserDefaults boolForKey:@"talkstays"];
+}
+- (void)keepKeys {
+	[NSUserDefaults.standardUserDefaults setObject:@[ @(_talk[0]), @(_talk[1]) ] forKey:@"talk"];
+	[self addTalk];
+	[self keep:self.maps as:@"keys"];
 }
 - (const Game *)game {
 	return game(_profile) ?: game(_all[_profile][@"game"]);
@@ -407,6 +441,7 @@ static int at(Map *m, NSString *a, int i) {
 	NSArray<NSArray *> *stay = [self cleanStay:_all[p][@"stay"]];
 	for (int l = 0; l < 2; l++)
 		for (int i = 0; i < N; i++) _stay[l][i] = [stay[l] containsObject:@(A[i].id)];
+	[self addTalk];
 	memset(_on, 0, sizeof _on);
 	_invert = [own(@"invert", @"mouseInvert") boolValue];
 	_quick = [_all[p][@"quick"] isKindOfClass:NSNumber.class] && [_all[p][@"quick"] boolValue];
@@ -483,8 +518,9 @@ static int at(Map *m, NSString *a, int i) {
 }
 - (void)setLayout:(int)l {
 	if (l < 0 || l >= (int)_map.count) return;
-	if (l != _layout) memset(_on, 0, sizeof _on);
+	BOOL other = l != _layout;
 	_layout = l;
+	if (other) [self letGo];
 	[self update];
 }
 - (BOOL)tellsCar {
@@ -503,12 +539,10 @@ static int at(Map *m, NSString *a, int i) {
 }
 - (void)add:(NSString *)name {
 	NSString *p = NSUUID.UUID.UUIDString;
-	NSMutableArray *maps = [NSMutableArray new];
-	for (Map *m in _map) [maps addObject:[m copy]];
 	_all[p] = [@{
 		@"name" : name,
 		@"game" : @([self game]->id),
-		@"keys" : maps,
+		@"keys" : self.maps,
 		@"speed" : @(_speed),
 		@"dead" : @(_dead),
 		@"invert" : @(_invert),
@@ -538,7 +572,7 @@ static int at(Map *m, NSString *a, int i) {
 #define FORMAT 1 // raise it only if older versions would misread the file
 - (NSData *)file {
 	NSMutableArray *maps = [NSMutableArray new];
-	for (Map *m in _map) {
+	for (Map *m in self.maps) {
 		NSMutableDictionary *d = [NSMutableDictionary new];
 		for (NSString *a in m)
 			if (at(m, a, 0) >= 0 || at(m, a, 1) >= 0) d[a] = m[a];
@@ -646,8 +680,12 @@ static int at(Map *m, NSString *a, int i) {
 					[self put:-1 action:x slot:k layout:l];
 					from = x;
 				} // one key, one action
-	[self put:code action:a slot:i layout:l];
-	[self keep:_map as:@"keys"];
+	if ([a isEqual:TALKING]) {
+		if (_talk[!i] == code) _talk[!i] = -1;
+		_talk[i] = code;
+	} else
+		[self put:code action:a slot:i layout:l];
+	[self keepKeys];
 	return from;
 }
 - (void)put:(int)code action:(NSString *)a slot:(int)i layout:(int)l {
@@ -656,11 +694,17 @@ static int at(Map *m, NSString *a, int i) {
 	_map[l][a] = @[ @(v[0]), @(v[1]) ];
 }
 - (NSDictionary *)keysOf:(int)l {
-	return [_map[l] copy];
+	Map *m = [_map[l] mutableCopy];
+	m[TALKING] = @[ @(_talk[0]), @(_talk[1]) ]; // also if this layout needs them for something else
+	return m;
 }
 - (void)putKeys:(NSDictionary *)d layout:(int)l {
 	_map[l] = [d mutableCopy];
-	[self keep:_map as:@"keys"];
+	for (int i = 0; i < 2; i++) _talk[i] = at(_map[l], TALKING, i);
+	[self keepKeys];
+}
+- (int)talkKey {
+	return _talk[0] >= 0 ? _talk[0] : _talk[1];
 }
 - (BOOL)stays:(NSString *)a layout:(int)l {
 	return _stay[l][place(a)];
@@ -668,14 +712,18 @@ static int at(Map *m, NSString *a, int i) {
 - (void)stay:(BOOL)on action:(NSString *)a layout:(int)l {
 	int i = place(a);
 	if (A[i].kind == LAYOUT) return;
-	_stay[l][i] = on;
 	_on[i] = NO;
+	if (A[i].kind == TALK) {
+		[NSUserDefaults.standardUserDefaults setBool:on forKey:@"talkstays"];
+		return [self addTalk];
+	}
+	_stay[l][i] = on;
 	[self keep:[self staying] as:@"stay"];
 }
 - (void)reset:(int)l {
 	_map[l] = [Keys defaults:[self game] layout:l];
 	memset(_stay[l], 0, sizeof _stay[l]);
-	[self keep:_map as:@"keys"];
+	[self keepKeys];
 	[self keep:[self staying] as:@"stay"];
 }
 
@@ -698,10 +746,19 @@ static int at(Map *m, NSString *a, int i) {
 	}
 	[self update];
 }
+- (void)letGo { // another layout is on: what one press held ends. Only talking goes on, if one more press can end it there as well
+	int t = place(TALKING);
+	BOOL go = _on[t] && _stay[_layout][t] && (at(_map[_layout], TALKING, 0) >= 0 || at(_map[_layout], TALKING, 1) >= 0);
+	memset(_on, 0, sizeof _on);
+	_on[t] = go;
+}
 - (BOOL)uses:(int)c {
-	for (int i = 0; i < N; i++)
-		if ([self key:i is:c]) return YES;
-	return NO;
+	return [self user:c layout:_layout] != nil;
+}
+- (NSString *)user:(int)c layout:(int)l { // the action that has this key
+	for (NSString *a in _map[l])
+		if (at(_map[l], a, 0) == c || at(_map[l], a, 1) == c) return a;
+	return nil;
 }
 - (BOOL)key:(int)i is:(int)c { // the action number i has this key in the layout that is on
 	NSString *a = @(A[i].id);
@@ -781,7 +838,7 @@ static int plain(int c) {
 		_more[c] = MIN(_more[c] + 1, c < WHEEL_CODE ? WAIT : NOTCHES);
 		if ([self key:place(@"layout") is:c]) {
 			_layout = !_layout && _map.count > 1;
-			memset(_on, 0, sizeof _on);
+			[self letGo];
 			if (self.onLayout) self.onLayout();
 		}
 	}
@@ -852,7 +909,7 @@ static int plain(int c) {
 - (void)update {
 	ChiakiControllerState s;
 	chiaki_controller_state_set_idle(&s);
-	BOOL st[2][4] = {0}, walk = NO;
+	BOOL st[2][4] = {0}, walk = NO, talk = NO;
 	if (_captured)
 		for (int i = 0; i < N; i++) {
 			int a = [self code:@(A[i].id) slot:0 layout:_layout], b = [self code:@(A[i].id) slot:1 layout:_layout];
@@ -864,6 +921,7 @@ static int plain(int c) {
 				case LEFT: st[0][A[i].bit] = YES; break;
 				case RIGHT: st[1][A[i].bit] = YES; break;
 				case WALK: walk = YES; break;
+				case TALK: talk = YES; break;
 			}
 		}
 	_aims = s.l2_state && !_layout; // the second layout is for driving, L2 is the brake there
@@ -889,5 +947,8 @@ static int plain(int c) {
 	s.right_x = lroundf(x[1] * 32767);
 	s.right_y = lroundf(y[1] * 32767);
 	if (self.send) self.send(s);
+	if (talk == _talks) return;
+	_talks = talk;
+	if (self.onTalk) self.onTalk(talk);
 }
 @end

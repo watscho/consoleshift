@@ -20,7 +20,8 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
   on a drawing of the controller, make your own profile, or save one to a file for a friend. In GTA VI the keys change to driving by
   themselves when you get into a car.
 - **Typing:** when the PS5 asks for text, type it on the Mac.
-- **Voice chat:** talk with the Mac's microphone. One button turns it on and off.
+- **Voice chat:** talk with the Mac's microphone. One button turns it on and off, or you are heard only while you hold a key.
+- **Speakers, headphones and microphone** of your choice, only for the game.
 - **Capture:** screenshots, recording, saving the last moment after something great has already happened, and sharing it.
 - **Connection numbers:** frames, speed and losses in a corner of the picture (⌘I), to see whether the network keeps up. More of them with ⇧⌘I.
 - **Mini window:** a small picture that stays on top while you do something else.
@@ -112,7 +113,8 @@ saved exactly as they arrived, so the app needs little processor time. The detai
 ## Privacy
 
 - The game picture, sound and buttons travel only between your PS5 and your Mac.
-- The microphone is off until you turn it on. Your voice goes only to your PS5, which passes it to the voice chat. ConsoleShift does not store it.
+- The microphone is off until you turn it on. If you talk by holding a key, it stays open between two presses while you play, but only silence goes
+  out. Your voice goes only to your PS5, which passes it to the voice chat. ConsoleShift does not store it.
 - ConsoleShift never asks for your PlayStation password.
 - The keys that open your PS5 are stored only on your Mac, readable only by you: `~/Library/Application Support/local.ps5-view/accounts.plist`.
 - The only request to the internet is the ID lookup: **Find by Nickname** opens psntools.com in the background and sends it the nickname

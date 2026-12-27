@@ -1,4 +1,5 @@
 #import "Player.h"
+#import "Devices.h"
 #import "Log.h"
 #import "Recorder.h"
 #import "Sharper.h"
@@ -49,6 +50,9 @@ static double clockNext(Clock *c, double arr, double step) {
 	return c->pts;
 }
 
+// Sound needs at least 0.1 s or it breaks up. With a shorter delay it stays there, and the picture is shown that much earlier.
+// With no delay a frame is drawn as soon as it arrives, whatever its time.
+#define SOUND_DELAY 0.1
 #define WARMUP 60 // the first frames of a session come in a heap and say nothing about the network
 
 @implementation Player {
@@ -78,6 +82,11 @@ static double clockNext(Clock *c, double arr, double step) {
 	double _statT, _lastArr, _maxGap, _minLead;
 	int _frames, _late, _skipped, _lost, _jerks;
 	Totals _all;
+	// sound
+	NSString *_speaker;    // the device the user chose, nil: that of macOS
+	NSMutableArray *_next; // sound that was handed over and waits for its turn
+	double _soundT;        // when the output failed last
+	int _soundBad, _again; // failures in a row; for the tests
 	Beats _beats;
 	double _settled; // the display clock is right from then on
 	// sharper picture
@@ -109,6 +118,18 @@ static double clockNext(Clock *c, double arr, double step) {
 	_ringA = [NSMutableArray new];
 	_soon = [NSMutableArray new];
 	_replayLen = 30;
+	_next = [NSMutableArray new];
+	__weak Player *me = self;
+	[NSNotificationCenter.defaultCenter addObserverForName:AVSampleBufferAudioRendererWasFlushedAutomaticallyNotification
+	                                                object:nil
+	                                                 queue:nil
+	                                            usingBlock:^(NSNotification *n) {
+		                                            Player *p = me;
+		                                            if (p)
+			                                            dispatch_async(p->_q, ^{
+				                                            if (n.object == p->_ar && p->_started) [p soundAgain];
+			                                            });
+	                                            }];
 	return self;
 }
 
@@ -284,6 +305,7 @@ static double clockNext(Clock *c, double arr, double step) {
 		[self->_sync setRate:0];
 		[self->_vr flushWithRemovalOfDisplayedImage:YES completionHandler:nil];
 		[self->_ar flush];
+		[self->_next removeAllObjects];
 		[self->_sets removeAllObjects];
 		if (self->_vfmt) {
 			CFRelease(self->_vfmt);
@@ -303,17 +325,86 @@ static double clockNext(Clock *c, double arr, double step) {
 	_hdr = hdr;
 }
 
+// ---- Where the sound goes
+
 - (void)setVolume:(float)v muted:(BOOL)m {
-	_ar.volume = v;
-	_ar.muted = m;
+	dispatch_async(_q, ^{
+		self->_ar.volume = v;
+		self->_ar.muted = m;
+	});
 }
 - (NSString *)soundState {
-	return [NSString stringWithFormat:@"%.2f%@", _ar.volume, _ar.muted ? @" muted" : @""];
+	__block NSString *s;
+	dispatch_sync(_q, ^{ s = [NSString stringWithFormat:@"%.2f%@", self->_ar.volume, self->_ar.muted ? @" muted" : @""]; });
+	return s;
 }
 
-// Sound needs at least 0.1 s or it breaks up. With a shorter delay it stays there, and the picture is shown that much earlier.
-// With no delay a frame is drawn as soon as it arrives, whatever its time.
-#define SOUND_DELAY 0.1
+// Once an output has a device of its own, it can't go back to following macOS: nil is an exception there, whatever Apple's header says.
+// Making a new output instead stops the picture for 0.1 s. So from then on it gets the device of macOS by its UID, and a new one when that
+// changes.
+- (void)playOn:(NSString *)uid {
+	dispatch_async(_q, ^{
+		NSString *now = self->_ar.audioOutputDeviceUniqueID, *to = uid ?: now ? uidOfDevice(usualDevice(NO)) : nil;
+		self->_speaker = [uid copy];
+		if (!to || [to isEqual:now]) return;
+		self->_soundT = self->_soundBad = 0; // if the last one failed, a new output is made at once
+		self->_ar.audioOutputDeviceUniqueID = to;
+		if (self->_started) [self syncClock:YES]; // Apple says that the clock may stop for a moment
+	});
+}
+- (void)newSound { // an output that failed stays so, a flush does not help
+	AVSampleBufferAudioRenderer *old = _ar;
+	_ar = [AVSampleBufferAudioRenderer new];
+	_ar.volume = old.volume;
+	_ar.muted = old.muted;
+	if (_speaker) _ar.audioOutputDeviceUniqueID = _speaker;
+	[_sync removeRenderer:old atTime:kCMTimeInvalid completionHandler:nil];
+	[_sync addRenderer:_ar];
+	[self syncClock:YES];
+	[self soundAgain];
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.3 * NSEC_PER_SEC), _q, ^{
+		if (self->_started && fabs(self.clockOff) > 0.005) [self syncClock:YES]; // the new one can stop the clock a little later
+	});
+}
+// On another device the sound that waited for its turn is gone, up to 3 seconds of it with the longest delay
+- (void)soundAgain {
+	double t = CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase));
+	[_ar flush];
+	_again++;
+	for (id x in _next) {
+		CMSampleBufferRef sb = (__bridge CMSampleBufferRef)x;
+		if (CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sb)) > t) [_ar enqueueSampleBuffer:sb];
+	}
+}
+- (void)play:(CMSampleBufferRef)sb at:(double)now {
+	if (_ar.status == AVQueuedSampleBufferRenderingStatusFailed && now - _soundT > 1) {
+		LogLine(@"sound reset: %@", _ar.error.localizedDescription);
+		_soundBad = now - _soundT < 5 ? _soundBad + 1 : 0;
+		_soundT = now;
+		if (_speaker && _soundBad > 1) {
+			_speaker = nil;
+			if (self.onNoSound) self.onNoSound();
+		}
+		[self newSound];
+	}
+	[_ar enqueueSampleBuffer:sb];
+	[_next addObject:(__bridge id)sb];
+	double t = CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase));
+	NSUInteger old = 0;
+	while (old < _next.count && CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp((__bridge CMSampleBufferRef)_next[old])) < t) old++;
+	[_next removeObjectsInRange:NSMakeRange(0, old)];
+}
+- (NSString *)soundWay {
+	__block NSString *s;
+	dispatch_sync(_q, ^{
+		s = [NSString stringWithFormat:@"%@ %d %d %.1f", self->_ar.audioOutputDeviceUniqueID ?: @"-", (int)self->_next.count, self->_again,
+		                               self.clockOff * 1000];
+	});
+	return s;
+}
+
+// ---- The clock
+
 - (double)early {
 	return _delay < 0.05 ? 0 : MAX(SOUND_DELAY - _delay, 0);
 }
@@ -328,6 +419,10 @@ static double clockNext(Clock *c, double arr, double step) {
 		    atHostTime:CMTimeAdd(CMClockGetTime(CMClockGetHostTimeClock()), CMTimeMake(50, 1000))];
 	else
 		[_sync setRate:1 time:CMTimeMakeWithSeconds(now, 90000)];
+}
+
+- (double)clockOff {
+	return CACurrentMediaTime() - _t0 - MAX(_delay, SOUND_DELAY) - CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase));
 }
 
 - (void)setDelay:(double)delay {
@@ -662,11 +757,7 @@ static double clockNext(Clock *c, double arr, double step) {
 	CMBlockBufferReplaceDataBytes(d.bytes, bb, 0, d.length);
 	CMSampleBufferRef sb = NULL;
 	if (!CMAudioSampleBufferCreateReadyWithPacketDescriptions(NULL, bb, _afmt, n, CMTimeMakeWithSeconds(apts, _rate), NULL, &sb)) {
-		if (_ar.status == AVQueuedSampleBufferRenderingStatusFailed) {
-			LogLine(@"sound reset: %@", _ar.error.localizedDescription);
-			[_ar flush];
-		}
-		[_ar enqueueSampleBuffer:sb];
+		[self play:sb at:now];
 		CFRelease(sb);
 	}
 	CFRelease(bb);

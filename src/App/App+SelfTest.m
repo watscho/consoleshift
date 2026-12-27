@@ -1,6 +1,7 @@
 #ifdef CONSOLESHIFT_TESTS
 // Self-tests without a console, compiled only into the test build (make test)
 #import "AppInternal.h"
+#import "Devices.h"
 #import "Moves.h"
 #import "Games.h"
 #import "Shortcuts.h"
@@ -374,12 +375,13 @@ int selfTestCommand(int argc, const char **argv) {
 // Tests that need the window but not the accounts
 - (BOOL)selfTestBeforeHome {
 	NSWindow *win = self.win;
+	NSArray *args = NSProcessInfo.processInfo.arguments;
+	// Somebody may use the Mac meanwhile, and a real click on the picture gives the mouse to the game
+	win.ignoresMouseEvents = args.count > 1;
 	if (getenv("CONSOLESHIFT_QUIET")) { // an invisible window that never takes the focus: for running a test while somebody uses the Mac
 		win.alphaValue = 0;
-		win.ignoresMouseEvents = YES;
 		NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
 	}
-	NSArray *args = NSProcessInfo.processInfo.arguments;
 	for (NSString *a in
 	     @[ @"--selftest", @"--keytest", @"--padtest", @"--hinttest" ]) // these need a delay long enough to hide what they do
 		if ([args containsObject:a]) self.player.delay = _usual = 1;
@@ -413,6 +415,12 @@ int selfTestCommand(int argc, const char **argv) {
 		self.home.hidden = YES;
 		[win makeKeyAndOrderFront:nil];
 		[self mictest:args[2] out:args[3]];
+		return YES;
+	}
+	if ([args containsObject:@"--devicetest"]) {
+		self.home.hidden = YES;
+		[win makeKeyAndOrderFront:nil];
+		[self devicetest];
 		return YES;
 	}
 	if ([args containsObject:@"--numbertest"]) {
@@ -1972,6 +1980,15 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	CGImageRelease(im);
 }
 
+// Tests run side by side, and when another one comes to the front, the mouse is freed, as it should be. Some checks must not see that
+- (void)alone:(BOOL)on {
+	NSNotificationCenter *c = NSNotificationCenter.defaultCenter;
+	self.win.delegate = on ? nil : self;
+	[c removeObserver:self name:NSApplicationDidResignActiveNotification object:nil]; // NSApp has added its delegate there
+	if (!on)
+		[c addObserver:self selector:@selector(applicationDidResignActive:) name:NSApplicationDidResignActiveNotification object:NSApp];
+}
+
 // Keyboard and mouse without a console: we build the events ourselves and never touch the user's cursor
 - (void)keytest:(NSString *)file out:(NSString *)png {
 	_noLock = YES;
@@ -2303,9 +2320,10 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	[k moveX:40 y:0 finger:YES];
 	spin(.01);
 	int both = st.right_x;
+	spin(.08);
+	[k moveX:40 y:0 finger:NO]; // both at one moment: on a busy Mac one of them was forgotten before the other
 	[k moveX:-40 y:0 finger:YES];
-	[k moveX:-40 y:0 finger:YES];
-	spin(.02);
+	spin(.01);
 	want([NSString stringWithFormat:@"both at once: %d, against each other %d", both, st.right_x], both == 32767 && !st.right_x);
 	spin(.08);
 	k.trackSpeed = 1;
@@ -2544,6 +2562,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	// 3. settings window: the drawn controller
 	[self editKeys:nil];
 	KeysEditor *ed = self.keysEditor;
+	ed.window.ignoresMouseEvents = YES; // see selfTestBeforeHome
 	NSButton *qk = [ed valueForKey:@"_quick"], *iv = [ed valueForKey:@"_inv"];
 	NSGridView *grid = (NSGridView *)qk.superview;
 	id (^cell)(int, int) = ^(int row, int col) {
@@ -2739,6 +2758,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	[self shot:ed.window.contentView to:[png stringByReplacingOccurrencesOfString:@".png" withString:@"-long.png"]];
 	[k reset:0];
 	[k reset:1];
+	for (int q = 0; q < 2; q++) [k set:-1 action:@"mic" slot:q layout:0]; // the only one that is not a part of the ready-made keys
 	want(@"reset", [k code:@"r1" slot:0 layout:0] == 12 && [k code:@"r2" slot:0 layout:0] == 1000 && [k code:@"r2" slot:0 layout:1] == 13);
 	// all buttons in a row
 	((NSSegmentedControl *)[ed valueForKey:@"_seg"]).selectedSegment = 0;
@@ -2762,7 +2782,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 		hit(c, NO);
 	};
 	push(@"start:");
-	want([@"set all keys: " stringByAppendingString:asks()], waits(@"lu") && [asks() hasPrefix:@"1 of 24."] && [keep() isEqual:@"Keep W"]);
+	want([@"set all keys: " stringByAppendingString:asks()], waits(@"lu") && [asks() hasPrefix:@"1 of 25."] && [keep() isEqual:@"Keep W"]);
 	spin(.1);
 	[self shot:ed.window.contentView to:[png stringByReplacingOccurrencesOfString:@".png" withString:@"-row.png"]];
 	tap(32);
@@ -2796,20 +2816,129 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	push(@"undo:");
 	want(@"undo", [[k keysOf:0] isEqual:start] && [[Keys new] code:@"lu" slot:0 layout:0] == 13);
 	push(@"start:");
-	for (int i = 0; i < 24; i++) tap(200 + i);
+	for (int i = 0; i < 25; i++) tap(200 + i);
 	int filled = 0;
-	for (NSString *a in Keys.actions) filled += [k code:a slot:0 layout:0] >= 200 && [k code:a slot:0 layout:0] < 224;
+	for (NSString *a in Keys.actions) filled += [k code:a slot:0 layout:0] >= 200 && [k code:a slot:0 layout:0] < 225;
 	want([NSString stringWithFormat:@"%@, %d with a new key", note(), filled],
-	     filled == 24 && [note() isEqual:@"All done. 24 buttons changed"]);
+	     filled == 25 && [note() isEqual:@"All done. 25 buttons changed"]);
 	push(@"undo:");
 	push(@"start:");
-	for (int i = 0; i < 24; i++) push(@"skip:");
+	for (int i = 0; i < 25; i++) push(@"skip:");
 	want(note(), [note() isEqual:@"All done. Nothing changed"] && [[k keysOf:0] isEqual:start]);
 	for (NSString *p in k.profiles)
 		if ([[k nameOf:p] isEqual:@"No Mouse"]) [k choose:p];
 	push(@"start:");
-	want([@"without a mouse the right stick is asked too: " stringByAppendingString:asks()], [asks() hasPrefix:@"1 of 27."]);
+	want([@"without a mouse the right stick is asked too: " stringByAppendingString:asks()], [asks() hasPrefix:@"1 of 28."]);
 	push(@"stop:");
+	// talking: no key until the user chooses one, then the same one in a car
+	BOOL unset = YES;
+	for (NSString *p in k.profiles) {
+		if ([k isOwn:p]) continue;
+		[k choose:p];
+		for (int l = 0; l < (int)k.layouts.count; l++) unset &= [k code:@"mic" slot:0 layout:l] < 0 && [k code:@"mic" slot:1 layout:l] < 0;
+		if (k.layouts.count == 1) unset &= [[[ed valueForKey:@"_pad"] valueForKey:@"alone"] boolValue];
+	}
+	want(@"no ready-made keys open the microphone", unset);
+	[k choose:@"gta5"];
+	[k reset:0];
+	[k reset:1];
+	[ed showKey:@"mic"];
+	want(@"the menu leads to its button", waits(@"mic"));
+	tap(45);
+	want(note(), [note() isEqual:@"N is now Talk in Voice Chat, also in other games. You are heard while it is down"]);
+	BOOL (^talkIs)(int, int) = ^(int l, int c) {
+		return (BOOL)([k code:@"mic" slot:0 layout:l] == c && [k code:@"mic" slot:1 layout:l] < 0);
+	};
+	NSMenuItem *way = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(pickTalkKey:) keyEquivalent:@""];
+	BOOL (^says)(NSString *) = ^(NSString *t) {
+		[self validateMenuItem:way];
+		return [way.subtitle isEqual:t];
+	};
+	want(@"the same key in a car", talkIs(0, 45) && talkIs(1, 45));
+	[k set:4 action:@"mic" slot:0 layout:0];
+	want(@"unless it does something else there", talkIs(0, 4) && talkIs(1, -1) && [k code:@"dr" slot:0 layout:1] == 4);
+	[k set:45 action:@"mic" slot:0 layout:0];
+	[k choose:@"rdr2"];
+	want(@"the same key in another game, and after a restart", talkIs(0, 45) && [Keys new].talkKey == 45 && says(@"Now it is N"));
+	NSString *whose = [k set:45 action:@"sq" slot:1 layout:0];
+	[k putKeys:[k keysOf:0] layout:0]; // as Undo does
+	want(@"one game needs it for something else: the menu says so",
+	     [whose isEqual:@"mic"] && talkIs(0, -1) && k.talkKey == 45 && says(@"N does something else in this game"));
+	[k set:-1 action:@"sq" slot:1 layout:0];
+	BOOL back45 = talkIs(0, 45);
+	[k reset:0];
+	want(@"no longer: it talks again, and the ready-made keys leave it alone", back45 && talkIs(0, 45));
+	[k choose:@"gta5"];
+	__block int turns = 0;
+	__block BOOL talks = NO;
+	k.onTalk = ^(BOOL d) {
+		talks = d;
+		turns++;
+	};
+	k.layout = 0;
+	k.captured = YES;
+	[k press:45 down:YES];
+	BOOL here = talks;
+	k.layout = 1;
+	BOOL there = talks;
+	[k press:45 down:NO];
+	spin(.1);
+	want(@"heard while it is down, also when the player gets into a car", here && there && !talks && turns == 2);
+	[k stay:YES action:@"mic" layout:1];
+	[k press:45 down:YES];
+	[k press:45 down:NO];
+	spin(.1);
+	here = talks;
+	k.layout = 0;
+	there = talks;
+	[k press:45 down:YES];
+	[k press:45 down:NO];
+	spin(.1);
+	want(@"or one press turns it on and one off, in both layouts", here && there && !talks && turns == 4);
+	[k press:45 down:YES];
+	[k set:4 action:@"mic" slot:0 layout:0];
+	[k press:45 down:NO];
+	k.layout = 1;
+	k.captured = NO;
+	want(@"the mouse is free: nobody is heard", !talks);
+	[k set:45 action:@"mic" slot:0 layout:0];
+	[k set:32 action:@"lu" slot:1 layout:0]; // so that there is something to save
+	NSString *odds = nil, *mineOnly = [[NSString alloc] initWithData:[k file] encoding:NSUTF8StringEncoding];
+	NSString *inside1 = [[NSUserDefaults.standardUserDefaults dictionaryForKey:@"profiles"] description];
+	want(@"no file and no profile has it", [mineOnly containsString:@"\"lu\""] && [inside1 containsString:@"lu"] &&
+	                                           ![mineOnly containsString:@"mic"] && ![inside1 containsString:@"mic"]);
+	NSData *trick = [@"{\"consoleshift-keys\": 1, \"game\": \"gta5\", \"name\": \"Trick\", \"stay\": [[\"mic\", \"l2\"], [\"mic\"]], "
+	                 @"\"layouts\": [{\"lu\": [13], \"mic\": [13, 1]}, {\"r2\": [13], \"mic\": [13, 0]}]}"
+	    dataUsingEncoding:NSUTF8StringEncoding];
+	[k stay:NO action:@"mic" layout:0];
+	[k take:[k read:trick problem:&odds]];
+	k.captured = YES;
+	turns = 0;
+	for (int l = 0; l < 2; l++) {
+		k.layout = l;
+		for (int c = 0; c < 14; c++) {
+			[k press:c down:YES];
+			spin(.01);
+			[k press:c down:NO];
+		}
+		spin(.1);
+	}
+	want(@"somebody else's file does not open the microphone", [[k nameOf:k.profile] isEqual:@"Trick"] && !turns &&
+	                                                               [k stays:@"l2" layout:0] && ![k stays:@"mic" layout:0] &&
+	                                                               talkIs(0, 45) && talkIs(1, 45));
+	k.captured = NO;
+	[k set:-1 action:@"mic" slot:0 layout:1];
+	want(@"no key in one layout is no key anywhere",
+	     talkIs(0, -1) && talkIs(1, -1) && k.talkKey < 0 && says(@"For playing with keyboard and mouse. No key is chosen yet"));
+	[k remove];
+	[k reset:0];
+	[ud setObject:@[ @"x", @99999 ] forKey:@"talk"];
+	BOOL sane = [Keys new].talkKey < 0;
+	[ud setObject:@"N" forKey:@"talk"];
+	want(@"damaged settings: no key", sane && [Keys new].talkKey < 0);
+	[ud removeObjectForKey:@"talk"];
+	k.onTalk = nil;
+	k.layout = 0;
 	// the settings for both, press once, scrolling, Fn and Caps Lock
 	[k choose:@"gta5"];
 	NSSlider *asl = cell(2, 2), *usl = cell(2, 5);
@@ -3231,15 +3360,19 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 					[self.win.contentView layoutSubtreeIfNeeded];
 					want(@"with nothing in the corner the tip is at the very top", !self.hint.hidden && self.hintTop.constant == 6);
 				}
-				if (i == 340 || i == 370 || i == 400) [self grabMouse]; // another test may have come to the front
 				if (i == 340) {
+					[self alone:YES];
+					[self grabMouse];
 					atomic_store(&gRunning, true); // as if a session was on
 					atomic_store(&gWant, true);
 					command(@"q", 12, NO);
 				}
 				if (i == 345) command(@"q", 12, YES);
 				if (i == 370) {
-					want(@"⌘Q in a game only asks the first time, however long it is held",
+					want([NSString
+					         stringWithFormat:@"⌘Q in a game only asks the first time, however long it is held (\"%@\", mouse in game %d, "
+					                          @"in front %d)",
+					                          self.badgeText.stringValue, self->_locked, NSApp.active],
 					     [self.badgeText.stringValue isEqual:@"Press ⌘Q again to quit"] && self->_locked && !atomic_load(&gStopping));
 					command(@"l", 37, NO);
 				}
@@ -3250,6 +3383,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 				if (i == 430) {
 					want(@"the second time it is done", !atomic_load(&gWant));
 					atomic_store(&gRunning, false);
+					[self alone:NO];
 				}
 				if (i == 545) want(@"the tip is there for a few seconds", !self.hint.hidden);
 				if (i == 635) want(@"and goes by itself, the delay stays", self.hint.hidden && fabs(self.player.delay - 1) < .001);
@@ -3700,16 +3834,20 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 // Typing on the PS5. The console's messages are made up, everything after them is real, and what would go back is noted down.
 // The microphone without a microphone and without a PS5: a whistle goes in, and a socket on this Mac takes the place of the console. What
 // arrives there is decrypted and decoded the way the console has to do it.
-static int gHeard;
+static int gHeard, gFirst; // samples, and the first loud one of them, -1 if there is none
 static double gTone[2], gLoud[2];
+extern double gIdle; // App+Mic.m
 static void onWhistle(int16_t *pcm, size_t n, void *user) {
 	static int16_t all[2][48000];
 	if (!n) {
 		gHeard = 0;
+		gFirst = -1;
 		return;
 	}
-	for (size_t i = 0; i < n && gHeard < 48000; i++, gHeard++)
+	for (size_t i = 0; i < n && gHeard < 48000; i++, gHeard++) {
 		for (int c = 0; c < 2; c++) all[c][gHeard] = pcm[i * 2 + c];
+		if (gFirst < 0 && abs(pcm[i * 2]) > 2000) gFirst = gHeard;
+	}
 	int from = 4800; // the codec needs a moment at the start
 	if (gHeard < 14400) return;
 	for (int c = 0; c < 2; c++) {
@@ -3923,6 +4061,124 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 		});
 		usleep(400000);
 		main(^{ want(@"connected: it stays on", self.talking); });
+		// a key that is held: from the key itself to what the PS5 hears
+		NSString * (^sign)(void) = ^{ return self.badge.hidden ? @"" : self.badgeText.stringValue; };
+		main(^{
+			[self toggleMic:nil];
+			orders();
+			receive(&wrong);
+			self->_noLock = self->_kb = YES;
+			[self alone:YES];
+			[self grabMouse];
+			[self.keys set:45 action:@"mic" slot:0 layout:0];
+			self->_toastEnd = 0;
+			[self showRec];
+			want(@"a key for talking is chosen, but nobody is heard before it is pressed",
+			     self->_locked && !sign().length && !orders().length);
+			[self.keys press:45 down:YES];
+			want(@"the key is down: the app says that it takes a moment", [sign() isEqual:@"Starting the microphone…"]);
+		});
+		usleep(200000);
+		main(^{ want(@"then the PS5 is told to listen", [sign() isEqual:@"Microphone on"] && [orders() isEqual:@"36:00010059"]); });
+		whistle(700, 0.5);
+		main(^{
+			n = receive(&wrong);
+			printf("     %d packets, tone %.0f Hz, loudness %.0f, the first word after %.0f ms\n", n, gTone[0], gLoud[0], gFirst / 48.0);
+			want(@"while it is down the voice goes out", n >= 48 && fabs(gTone[0] - 700) < 8 && gLoud[0] > 5000);
+			[self.keys press:45 down:NO];
+			want(@"the key is up: the sign is gone", !sign().length);
+		});
+		whistle(700, 0.1);
+		main(^{
+			receive(&wrong);
+			want(@"the end of the last word still goes out", gFirst >= 0);
+		});
+		usleep(200000);
+		whistle(700, 0.05); // the last 10 ms of the voice get quieter
+		receive(&wrong);
+		whistle(700, 0.5);
+		main(^{
+			n = receive(&wrong);
+			want([NSString stringWithFormat:@"then only silence, %d packets, loudest sample at %d", n, gFirst],
+			     n >= 48 && gFirst < 0 && gLoud[0] < 5 && !orders().length);
+			[self.keys press:45 down:YES];
+			want(@"the next press opens nothing", [sign() isEqual:@"Microphone on"]);
+		});
+		whistle(700, 0.5);
+		main(^{
+			n = receive(&wrong);
+			want([NSString stringWithFormat:@"and the first word is there from %.0f ms on", gFirst / 48.0],
+			     gFirst >= 0 && gFirst < 960 && gLoud[0] > 5000 && !orders().length);
+			[self toast:@"Something else"];
+			[self.keys press:45 down:NO];
+			want(@"a message of the app is not lost", [sign() isEqual:@"Something else"]);
+		});
+		usleep(60000); // the shortest pause between two presses
+		main(^{ [self.keys press:45 down:YES]; });
+		usleep(60000);
+		main(^{
+			want(@"but the key comes first", [sign() isEqual:@"Microphone on"]);
+			[self freeMouse];
+			want(@"the mouse is free: closed at once, although the key is down", [orders() isEqual:@"36:00010159"] && !sign().length);
+		});
+		whistle(700, 0.2);
+		main(^{
+			want(@"and nothing goes out", !receive(&wrong));
+			[self grabMouse];
+			[self.keys press:45 down:YES];
+		});
+		usleep(200000);
+		main(^{
+			orders();
+			[self toggleMic:nil];
+			[self.keys press:45 down:NO];
+			want(@"⌘T while the key is down: on for good, without opening it again", self.talking && !orders().length);
+		});
+		usleep(300000);
+		whistle(700, 0.4);
+		main(^{
+			receive(&wrong);
+			want(@"and heard without the key", gLoud[0] > 5000);
+			[self.keys press:45 down:YES];
+			[self.keys press:45 down:NO];
+		});
+		usleep(300000);
+		main(^{
+			[self freeMouse];
+			want(@"then neither the key nor the free mouse ends it", self.talking && !orders().length);
+			[self toggleMic:nil];
+			orders();
+			gIdle = 0.5;
+			[self grabMouse];
+			[self.keys press:45 down:YES];
+		});
+		usleep(200000);
+		main(^{ [self.keys press:45 down:NO]; });
+		usleep(700000);
+		main(^{
+			want(@"nobody talks for a while: it closes", [orders() isEqual:@"36:00010059 36:00010159"]);
+			self.mic.pretend = @"No microphone is connected";
+			[self.keys press:45 down:YES];
+		});
+		usleep(200000);
+		main(^{
+			want(@"no microphone: the app says so", [sign() isEqual:@"No microphone is connected"] && !orders().length);
+			self.mic.pretend = @"";
+			[self.keys press:45 down:NO];
+			self->_micMay = AVAuthorizationStatusDenied;
+		});
+		usleep(60000);
+		main(^{ [self.keys press:45 down:YES]; });
+		usleep(60000);
+		main(^{
+			want(@"not allowed: the mouse is free and the app says where to change it", !self->_locked && self.win.attachedSheet);
+			if (self.win.attachedSheet) [self.win endSheet:self.win.attachedSheet returnCode:NSAlertSecondButtonReturn];
+			self->_micMay = AVAuthorizationStatusAuthorized;
+			self->_kb = NO;
+			[self alone:NO];
+			[self toggleMic:nil];
+		});
+		usleep(500000);
 		// the end of a session in the middle of a word, many times
 		for (int i = 0; i < 40; i++) {
 			dispatch_group_t g = dispatch_group_create();
@@ -3964,6 +4220,164 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 			want(@"the buttons fit into the smallest mini window", NSMinX(r) >= 4 && NSMaxX(r) <= 284);
 			[self miniReport:"mini" png:[png stringByReplacingOccurrencesOfString:@".png" withString:@"-mini.png"]];
 			printf("mic done\n");
+			exit(0);
+		});
+	}];
+}
+
+// Another speaker in the middle of the sound, and another microphone. The devices exist only inside this program, and only silence is
+// played.
+static AudioObjectID fake(NSString *uid, NSString *name, NSString *over) {
+	NSMutableDictionary *d =
+	    [@{@kAudioAggregateDeviceUIDKey : uid,
+		   @kAudioAggregateDeviceNameKey : name,
+		   @kAudioAggregateDeviceIsPrivateKey : @1} mutableCopy];
+	if (over) {
+		d[@kAudioAggregateDeviceSubDeviceListKey] = @[ @{@kAudioSubDeviceUIDKey : over} ];
+		d[@kAudioAggregateDeviceMainSubDeviceKey] = over;
+	}
+	AudioObjectID a = 0;
+	return AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)d, &a) ? 0 : a;
+}
+
+- (void)devicetest {
+	NSString *speaker = [NSString stringWithFormat:@"local.consoleshift.speaker.%d", getpid()],
+	         *dumb = [speaker stringByAppendingString:@".dumb"], *ear = [NSString stringWithFormat:@"local.consoleshift.ear.%d", getpid()],
+	         *usual = nil;
+	for (Device *d in soundDevices(NO))
+		if (d.number == usualDevice(NO)) usual = d.uid;
+	self.mic.pretend = @"";
+	_micMay = AVAuthorizationStatusAuthorized;
+	self.player.delay = 1.5;
+	[self setVolume:0 muted:YES];
+	[self.player reset];
+	[self.player setChannels:2 rate:48000];
+	void (^main)(void (^)(void)) = ^(void (^b)(void)) { dispatch_sync(dispatch_get_main_queue(), b); };
+	NSArray<NSString *> * (^way)(void) = ^{ return [self.player.soundWay componentsSeparatedByString:@" "]; };
+	void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL ok) {
+		printf("%s %s | %s, microphone %s, \"%s\"\n", ok ? "ok  " : "FAIL", n.UTF8String,
+		       [self.player.soundWay stringByReplacingOccurrencesOfString:speaker withString:@"test"].UTF8String, self.mic.way.UTF8String,
+		       self.badge.hidden ? "" : self.badgeText.stringValue.UTF8String);
+		fflush(stdout);
+	};
+	__block double off = 0; // the most that the clock was wrong
+	void (^look)(double) = ^(double sec) {
+		off = 0;
+		for (double end = CACurrentMediaTime() + sec; CACurrentMediaTime() < end; usleep(5000)) {
+			double o = way()[3].doubleValue;
+			if (fabs(o) > fabs(off)) off = o;
+		}
+	};
+	NSMenuItem * (^row)(NSMenu *, NSString *) = ^(NSMenu *m, NSString *t) { return [m itemWithTitle:t]; };
+	void (^pick)(NSMenu *, NSString *) = ^(NSMenu *m, NSString *t) {
+		NSInteger i = [m indexOfItemWithTitle:t];
+		if (i < 0) return (void)printf("FAIL no \"%s\" in the menu\n", t.UTF8String);
+		[m performActionForItemAtIndex:i];
+	};
+	[NSThread detachNewThreadWithBlock:^{ // silence, ten milliseconds at a time
+		static const int16_t none[960];
+		double t0 = CACurrentMediaTime();
+		for (int i = 0;; i++) {
+			double w = t0 + i * 0.01 - CACurrentMediaTime();
+			if (w > 0) usleep(w * 1e6);
+			[self.player pushPCM:none samples:480];
+			self.player.lastVideo = CACurrentMediaTime();
+		}
+	}];
+	[NSThread detachNewThreadWithBlock:^{
+		__block AudioObjectID a = 0, b = 0, c = 0;
+		NSMenu *out = self.speakerMenu, *in = self.earMenu;
+		usleep(1700000);
+		look(0.3);
+		main(^{
+			want(@"at first the sound goes where macOS sends it", [way()[0] isEqual:@"-"] && way()[1].intValue > 140 && fabs(off) < 4);
+			want(@"the menu says where that is", row(out, @"System Setting").state && row(out, @"System Setting").subtitle.length &&
+			                                         out.numberOfItems > 2 && row(in, @"System Setting").state);
+			a = fake(speaker, @"Test Headphones", usual);
+		});
+		if (!usual || !a) {
+			printf("FAIL this Mac has no sound output to test with\n");
+			exit(0);
+		}
+		usleep(500000);
+		main(^{
+			want(@"headphones are connected: they are in the menu, nothing else changes",
+			     row(out, @"Test Headphones") && !row(out, @"Test Headphones").state && !row(in, @"Test Headphones") &&
+			         [way()[0] isEqual:@"-"]);
+			pick(out, @"Test Headphones");
+		});
+		look(1);
+		main(^{
+			want([NSString stringWithFormat:@"chosen: the sound goes there, the clock was wrong by %.1f ms at most", off],
+			     [way()[0] isEqual:speaker] && way()[2].intValue >= 1 && way()[1].intValue > 140 && fabs(off) < 5 &&
+			         row(out, @"Test Headphones").state && !row(out, @"System Setting").state);
+			AudioHardwareDestroyAggregateDevice(a);
+		});
+		look(1);
+		main(^{
+			NSMenuItem *i = row(out, @"Test Headphones");
+			want([NSString stringWithFormat:@"taken away: back to the one of macOS, %.1f ms", off],
+			     [way()[0] isEqual:usual] && way()[1].intValue > 140 && fabs(off) < 5 && [self.badgeText.stringValue hasPrefix:@"Sound: "]);
+			want([@"the choice stays: " stringByAppendingString:i.subtitle ?: @"-"],
+			     i.state && !i.action && [i.subtitle hasPrefix:@"Not connected"]);
+			a = fake(speaker, @"Test Headphones", usual);
+		});
+		look(1);
+		main(^{
+			want(@"connected again: the sound goes there by itself",
+			     [way()[0] isEqual:speaker] && fabs(off) < 5 && [self.badgeText.stringValue isEqual:@"Sound: Test Headphones"]);
+			[self setVolume:0.4 muted:NO];
+			[self setVolume:0 muted:YES];
+			[self.player playOn:@"nobody"]; // as if the headphones could not play
+		});
+		look(4);
+		double stood = off;
+		look(0.5);
+		main(^{
+			want([NSString stringWithFormat:@"they fail: back to the one of macOS, %.1f ms, then %.1f ms", stood, off],
+			     [way()[0] isEqual:@"-"] && fabs(off) < 5 && way()[1].intValue > 140 && [self.player.soundState isEqual:@"0.00 muted"] &&
+			         [row(out, @"Test Headphones").subtitle hasPrefix:@"Doesn't play"]);
+			b = fake(dumb, @"Other Headphones", usual);
+		});
+		look(1);
+		main(^{
+			want(@"the next change of devices gives them another chance", [way()[0] isEqual:speaker] && fabs(off) < 5);
+			AudioHardwareDestroyAggregateDevice(b);
+			pick(out, @"System Setting");
+			want(@"System Setting", [way()[0] isEqual:usual] && row(out, @"System Setting").state &&
+			                            ![NSUserDefaults.standardUserDefaults objectForKey:@"output"]);
+			gUsual[0] = a;
+			[self devicesChanged];
+			want(@"other speakers are chosen in System Settings: the sound follows", [way()[0] isEqual:speaker]);
+			gUsual[0] = 0;
+			[self devicesChanged];
+			want(@"and back", [way()[0] isEqual:usual]);
+			// the microphone, and the speakers whose sound is taken out of the voice
+			c = fake(ear, @"Test Microphone", nil);
+			[self toggleMic:nil];
+		});
+		usleep(500000);
+		__block int opened;
+		main(^{
+			NSArray<NSString *> *w = [self.mic.way componentsSeparatedByString:@" "];
+			opened = w[2].intValue;
+			want(@"the microphone of macOS", self.talking && w[0].intValue == usualDevice(YES) && w[1].intValue == usualDevice(NO));
+			pick(in, @"Test Microphone");
+			w = [self.mic.way componentsSeparatedByString:@" "];
+			want(@"another one is opened at once", w[0].intValue == c && w[1].intValue == usualDevice(NO) && w[2].intValue == opened + 1);
+			pick(out, @"Test Headphones");
+			w = [self.mic.way componentsSeparatedByString:@" "];
+			want(@"it listens to the speakers the game plays on", w[0].intValue == c && w[1].intValue == a && w[2].intValue == opened + 2);
+			AudioHardwareDestroyAggregateDevice(c);
+			AudioHardwareDestroyAggregateDevice(a);
+		});
+		usleep(700000);
+		main(^{
+			NSArray<NSString *> *w = [self.mic.way componentsSeparatedByString:@" "];
+			want(@"both are gone: back to those of macOS", self.talking && w[0].intValue == usualDevice(YES) &&
+			                                                   w[1].intValue == usualDevice(NO) &&
+			                                                   [self.badgeText.stringValue containsString:@"Microphone: "]);
+			printf("devices done\n");
 			exit(0);
 		});
 	}];

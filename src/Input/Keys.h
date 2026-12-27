@@ -16,6 +16,7 @@
 @property (copy) void (^send)(ChiakiControllerState s);
 @property (copy) void (^onLayout)(void);            // the layout key was pressed
 @property (copy) void (^onProfiles)(void);          // another profile was chosen, or the list changed
+@property (copy) void (^onTalk)(BOOL down);         // the key for the voice chat
 @property (nonatomic) BOOL captured;                // NO releases everything that was pressed
 @property (nonatomic) double speed, dead;           // mouse speed; the part of the stick's travel that the game ignores
 @property (nonatomic) double trackSpeed, trackDead; // the same for the trackpad
@@ -49,6 +50,7 @@
 - (NSString *)set:(int)code action:(NSString *)action slot:(int)i layout:(int)l; // returns the action that lost this key
 - (NSDictionary *)keysOf:(int)l;                                                 // the whole layout, to put it back later
 - (void)putKeys:(NSDictionary *)d layout:(int)l;
+- (int)talkKey;                                 // the key for the voice chat in all games, -1: none. It may do something else in this one
 - (BOOL)stays:(NSString *)action layout:(int)l; // one press holds the button, the next one lets it go
 - (void)stay:(BOOL)on action:(NSString *)action layout:(int)l;
 - (void)reset:(int)l;        // back to the ready-made keys

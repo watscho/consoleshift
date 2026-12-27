@@ -129,10 +129,16 @@
 	             action:@selector(volumeDown:)
 	      keyEquivalent:[NSString stringWithFormat:@"%C", (unichar)NSDownArrowFunctionKey]]
 	    .target = self;
+	self.speakerMenu = [NSMenu new];
+	self.earMenu = [NSMenu new];
+	[a addItemWithTitle:@"Output" action:nil keyEquivalent:@""].submenu = self.speakerMenu;
 	[a addItem:NSMenuItem.separatorItem];
 	NSMenuItem *mi = [a addItemWithTitle:@"Microphone" action:@selector(toggleMic:) keyEquivalent:@"t"];
 	mi.target = self;
 	mi.subtitle = @"Talk in the voice chat on the PS5";
+	NSMenuItem *tk = [a addItemWithTitle:@"Hold a Key to Talk…" action:@selector(pickTalkKey:) keyEquivalent:@""];
+	tk.target = self;
+	[a addItemWithTitle:@"Input" action:nil keyEquivalent:@""].submenu = self.earMenu;
 }
 
 - (BOOL)validateMenuItem:(NSMenuItem *)i {
@@ -200,6 +206,13 @@
 	if (i.action == @selector(toggleMic:)) {
 		i.state = _talk;
 		return _talk || [self canCapture];
+	}
+	if (i.action == @selector(pickTalkKey:)) {
+		int c = [self.keys code:@"mic" slot:0 layout:self.keys.layout], d = [self.keys code:@"mic" slot:1 layout:self.keys.layout];
+		i.subtitle = c >= 0 || d >= 0 ? [@"Now it is " stringByAppendingString:[Keys nameOf:c >= 0 ? c : d]]
+		             : self.keys.talkKey >= 0
+		                 ? [[Keys nameOf:self.keys.talkKey] stringByAppendingString:@" does something else in this game"]
+		                 : @"For playing with keyboard and mouse. No key is chosen yet";
 	}
 	if (i.action == @selector(toggleMute:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"muted"];
 	return YES;

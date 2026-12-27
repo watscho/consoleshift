@@ -38,7 +38,7 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 | No text field when the PS5 opens its keyboard | Check that Keyboard → Type Text on the PS5 has a tick, then connect again. Some games draw a keyboard of their own, there use the controller |
 | The car does not drive with W | Press **T**: the corner has to say **Driving**. If W shoots on foot, press **T** again |
 | The game reacts late | Choose a shorter delay in the View menu, see [Delay while playing](controls.md#delay-while-playing) |
-| Friends don't hear you | The microphone over the picture has to be blue: press ⌘T. Check the input in System Settings → Sound, and on the PS5 that you joined the chat and are not muted there |
+| Friends don't hear you | The microphone over the picture has to be blue: press ⌘T. If you hold a key to talk, the corner has to say **Microphone on**. Check which microphone is chosen in Sound → Input, and on the PS5 that you joined the chat and are not muted there |
 | Friends hear you too quietly | With the microphone on, open Settings → Sound → Microphone → Adjust Microphone Level on the PS5 and move the slider to the right |
 | "The microphone is not allowed" | Turn on ConsoleShift in System Settings → Privacy & Security → Microphone, then press ⌘T again |
 | macOS asks about the microphone again | This happens after every new build, because macOS takes it for a new app |
@@ -58,7 +58,7 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 | Letters look soft in a large window | Press ⌘E for Sharper Picture. Pressing it again shows the difference |
 | Colours look pale | Choose 1080p without HDR in the Quality menu |
 | Some apps and scenes are black | The PS5 blocks streaming of films and of scenes that a game protects. ConsoleShift cannot change this |
-| No sound | Look at the volume slider under the account list and at Sound → Mute |
+| No sound | Look at the volume slider under the account list, at Sound → Mute, and at the device chosen in Sound → Output |
 
 **What is wrong with the connection?** Press ⌘I while watching. The corner of the picture shows, for example, `60 fps   12 Mbit/s   lost 0   late 14`:
 

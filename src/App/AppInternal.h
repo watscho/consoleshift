@@ -79,8 +79,14 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	double _typeSent; // when the last one went out
 	int _typeBad;     // connections in a row that failed while asking for its keyboard
 	// microphone
-	BOOL _talk;                            // switched on
+	BOOL _talk;                            // switched on until it is switched off
+	BOOL _press, _ajar;                    // the key for talking is down; the microphone is open for that key, see talkKey:
+	BOOL _works;                           // it is open and the PS5 knows
+	int _presses;                          // so that an old timer does not end a new press
 	int _voiceAll, _voiceSent, _voicePeak; // for the log
+	// speakers and microphones
+	NSString *_silent; // the chosen output that is connected but does not play
+	BOOL _plugged[2];  // the chosen output and microphone were connected when we looked last
 	// messages, recording and the mini window
 	int _recTick;
 	double _toastEnd;
@@ -224,6 +230,16 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)toggleTyping:(id)x;
 @end
 
+// App+Devices.m: which speakers and which microphone
+@interface App (Devices)
+- (void)startDevices;
+- (void)useDevices;
+- (void)devicesChanged;
+- (void)noSound;
+- (void)pickDevice:(NSMenuItem *)i;
+- (void)fillDevices;
+@end
+
 // App+Mic.m: the Mac's microphone in the PS5's voice chat
 void openVoice(void);  // after gSession was created
 void closeVoice(void); // before gSession is gone
@@ -234,6 +250,9 @@ void closeVoice(void); // before gSession is gone
 - (void)toggleMic:(id)x;
 - (void)startMic;
 - (void)stopMic;
+- (void)talkKey:(BOOL)down;
+- (void)leaveMic;
+- (NSString *)talkSign;
 - (void)tellMic;
 - (void)micWithout:(double)seconds;
 @end

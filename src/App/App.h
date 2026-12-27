@@ -75,6 +75,7 @@
 @property Gamepad *pad;
 @property Keys *keys;
 @property Mic *mic;
+@property NSMenu *speakerMenu, *earMenu; // the devices to choose from
 @property KeysEditor *keysEditor;
 @property NSMenu *gameMenu;
 @property NSPopUpButton *homeGame;

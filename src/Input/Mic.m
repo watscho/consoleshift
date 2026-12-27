@@ -1,7 +1,7 @@
 #import "Mic.h"
+#import "Devices.h"
 #import "Log.h"
 #import <AudioToolbox/AudioToolbox.h>
-#import <CoreAudio/CoreAudio.h>
 #include <stdatomic.h>
 
 #define RATE 48000
@@ -9,18 +9,13 @@
 enum { PART = 4096 };          // the most macOS gives at once
 enum { SPEAKER = 0, EAR = 1 }; // the two sides of the audio unit
 
-static AudioObjectID device(AudioObjectPropertySelector which) {
-	AudioObjectPropertyAddress a = {which, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
-	AudioObjectID d = kAudioObjectUnknown;
-	UInt32 n = sizeof d;
-	return AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, &n, &d) ? kAudioObjectUnknown : d;
-}
-
 @implementation Mic {
 	dispatch_queue_t _q;
 	dispatch_source_t _more, _watch;
 	AudioUnit _au;
-	AudioObjectID _in, _out; // the devices it was opened with
+	NSString *_ear, *_speaker; // what the user chose, nil: the devices of macOS
+	AudioObjectID _in, _out;   // what it was opened with
+	int _opened;               // for the tests
 	BOOL _on;
 	int _bad; // checks in a row without sound
 	int16_t _ring[RING], _part[PART];
@@ -77,13 +72,14 @@ static OSStatus silence(void *me, AudioUnitRenderActionFlags *f, const AudioTime
 
 - (NSString *)open {
 	_got = _seen = atomic_load(&_put);
-	_in = device(kAudioHardwarePropertyDefaultInputDevice);
-	_out = device(kAudioHardwarePropertyDefaultOutputDevice);
+	_in = soundDevice(_ear, YES);
+	_out = soundDevice(_speaker, NO);
+	_opened++;
 #ifdef CONSOLESHIFT_TESTS
 	if (self.pretend) return self.pretend.length ? self.pretend : nil;
 #endif
 	if (_in == kAudioObjectUnknown) return @"No microphone is connected";
-	// The unit of macOS for calls. It hears what the speakers play and takes that out of the voice.
+	// The unit of macOS for calls. It hears what the speakers play and takes that out of the voice, so it has to know where the game plays.
 	AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_VoiceProcessingIO, kAudioUnitManufacturer_Apple};
 	AudioStreamBasicDescription a = {.mSampleRate = RATE,
 	                                 .mFormatID = kAudioFormatLinearPCM,
@@ -107,6 +103,8 @@ static OSStatus silence(void *me, AudioUnitRenderActionFlags *f, const AudioTime
 	};
 	e = set(e, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, EAR, &yes, sizeof yes);
 	e = set(e, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, SPEAKER, &yes, sizeof yes);
+	if (_in != usualDevice(YES)) e = set(e, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, EAR, &_in, sizeof _in);
+	if (_out != usualDevice(NO)) e = set(e, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, SPEAKER, &_out, sizeof _out);
 	e = set(e, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, EAR, &a, sizeof a);
 	e = set(e, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, SPEAKER, &a, sizeof a);
 	e = set(e, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &most, sizeof most);
@@ -164,9 +162,21 @@ static OSStatus silence(void *me, AudioUnitRenderActionFlags *f, const AudioTime
 	dispatch_async(_q, ^{ [self shut]; });
 }
 
+- (void)listenWith:(NSString *)ear over:(NSString *)speaker {
+	dispatch_async(_q, ^{
+		self->_ear = [ear copy];
+		self->_speaker = [speaker copy];
+		if (self->_on && self.moved) [self check];
+	});
+}
+
+- (BOOL)moved {
+	return soundDevice(_ear, YES) != _in || soundDevice(_speaker, NO) != _out;
+}
+
 - (void)check { // the microphone was unplugged, or another one or other headphones were chosen
 	unsigned n = atomic_load(&_put);
-	BOOL moved = device(kAudioHardwarePropertyDefaultInputDevice) != _in || device(kAudioHardwarePropertyDefaultOutputDevice) != _out;
+	BOOL moved = self.moved;
 	if (n != _seen && !moved) {
 		_seen = n;
 		_bad = 0;
@@ -187,6 +197,11 @@ static OSStatus silence(void *me, AudioUnitRenderActionFlags *f, const AudioTime
 #ifdef CONSOLESHIFT_TESTS
 - (void)feed:(const int16_t *)pcm count:(unsigned)n {
 	put(self, pcm, n);
+}
+- (NSString *)way {
+	__block NSString *s;
+	dispatch_sync(_q, ^{ s = [NSString stringWithFormat:@"%u %u %d", self->_in, self->_out, self->_opened]; });
+	return s;
 }
 #endif
 

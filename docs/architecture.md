@@ -11,7 +11,7 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
 | `src/Console/` | Finding and waking the PS5, stored accounts, quality settings, the way to the router |
 | `src/Video/` | `Player` shows the stream with a delay, `Sharper` enlarges it, `Recorder` writes it to files |
 | `src/Input/` | `Mic` (the microphone), `Gamepad`, `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it), `Shortcuts` (switches off those of macOS during a game) |
-| `src/Support/` | The log and stand-ins for the internet part of chiaki-ng |
+| `src/Support/` | The log, `Devices` (speakers and microphones of the Mac) and stand-ins for the internet part of chiaki-ng |
 | `resources/` | Info.plist, the icon, licences of OpenSSL and Opus |
 | `scripts/` | Everything `make` calls, and the drawings |
 | `tests/` | Self-test runner and small synthetic clips |
@@ -89,6 +89,15 @@ want this. If two connections in a row end without a picture, the next one goes 
 **Voice.** `Mic` opens the audio unit macOS has for calls, which removes noise and echo, and gives out pieces of 10 ms. `App+Mic.m` passes them to the
 library, which packs each one into 40 bytes with Opus and sends it together with the two before it, so that a lost packet does no harm. The PS5 is
 told once in every session that there is a microphone, and then each time it goes on or off. When it is off, it is closed and not only muted.
+
+For a key that is held, `talkKey:` opens the microphone with the first press. Opening takes a moment and would cost the first word every time, so
+between two presses it stays open and the pieces go out as silence. It closes when the game loses the mouse or after 5 minutes. The key is kept
+apart from the profiles and never gets into a file with keys, see `addTalk` in `Keys.m`.
+
+**Speakers and microphones.** `Devices.m` lists what macOS offers and tells when something changes, `App+Devices.m` keeps the user's choice by the
+UID of the device. If that one is not connected, everything works as if nothing was chosen. The audio unit of `Mic` gets both
+devices, because it can take the game out of the voice only if it knows where the game plays. `Player` gives sound to macOS up to 3 seconds ahead, and a
+change of device throws that away. So it keeps what has not been played yet and hands it over again, see `soundAgain`.
 
 **Reconnecting.** `-[App view:]` runs sessions one after another until the user leaves. A lost connection is retried, a refusal by the PS5 is
 explained and ends the loop.

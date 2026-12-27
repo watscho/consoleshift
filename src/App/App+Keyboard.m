@@ -74,6 +74,7 @@
 	if (!_locked) return;
 	_locked = NO;
 	self.keys.captured = NO;
+	[self leaveMic];
 	LogLine(@"mouse freed, up to %d reports a second from a mouse, %d from a trackpad", [self.keys reports:NO], [self.keys reports:YES]);
 	if (_noLock) return;
 	CGAssociateMouseAndMouseCursorPosition(true);

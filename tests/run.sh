@@ -50,6 +50,7 @@ start auto       50 'auto ok'                        --autotest "$CLIPS/count.h2
 start recording  45 'after stop: Recording saved'    --rectest "$CLIPS/count.h265" "$OUT/recording.png" clip mini -delay 0.3
 start hdr        45 'after stop: Recording saved'    --rectest "$CLIPS/ramp.h265" "$OUT/hdr.png" hdr -delay 1
 start typing     45 'typing done'                    --typetest "$CLIPS/count.h265" "$OUT/typing.png"
+start devices    30 'devices done'                   --devicetest
 start mic        45 'mic done'                       --mictest "$CLIPS/count.h265" "$OUT/mic.png"
 start share      45 'share done'                     --sharetest "$CLIPS/count.h265" "$OUT/share.png"
 start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h265" "$OUT/share-hdr.png" hdr

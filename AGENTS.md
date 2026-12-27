@@ -56,6 +56,8 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Driving keys in a car | `carSign` and `weigh` in `src/Input/Gamepad.m`, `car:` in `src/App/App+Keyboard.m` |
 | Typing on the PS5 | `src/App/App+Typing.m` |
 | Microphone, voice chat | `src/Input/Mic.m`, `src/App/App+Mic.m` |
+| Talking while a key is held | `talkKey:` in `src/App/App+Mic.m`, `TALK` in `src/Input/Keys.m` |
+| Which speakers and which microphone | `src/Support/Devices.m`, `src/App/App+Devices.m`, `playOn:` in `src/Video/Player.m` |
 | Ready-made keys for games | `src/Input/Games.m` |
 | Key editor | `src/Input/KeysEditor.m` |
 | Files with keys (`.consoleshiftkeys`, earlier `.l3r3keys`) | the part `Files` in `src/Input/Keys.m`, the type in `resources/Info.plist` |
@@ -101,6 +103,9 @@ decides itself).
 - The delay changes smoothly only through `setRate:time:atHostTime:` with a moment slightly ahead, see `syncClock:`.
 - Sound never plays less than 0.1 s behind. With a shorter delay frames are shown ahead of it, see `early`: `_vpts` is a frame's place in the
   stream, for recordings, and `_due` is when it is shown.
+- `audioOutputDeviceUniqueID` of `AVSampleBufferAudioRenderer` never goes back to nil, that is an exception. A renderer that failed stays so, a flush
+  does not help. A new one stops the clock for about 0.1 s. See `playOn:` and `newSound`.
+- On another device the sound that waits for its turn is thrown away, and only a notification tells about it, see `soundAgain`.
 - A frame that builds on a lost one cannot be decoded, and neither can the next ones until a keyframe. `Sharper` notices it and `Player` asks for one.
 - A recording can start only with a keyframe. Ask for one with `needKeyframe`.
 - `AVAssetReaderVideoCompositionOutput` gives a wrong first frame: black, or HDR without conversion. `Lighter` puts the second one in its place.
@@ -116,6 +121,10 @@ decides itself).
 - `chiaki_session_toggle_microphone` and `_connect_microphone` write to the connection from the calling thread and can mix with its heartbeat. Use
   `chiaki_ctrl_send_message`, see `tellMic`.
 - Tests never open the real microphone: `Mic.pretend`. A new build has a new signature, so macOS asks for the microphone again.
+- The keys for talking are in no profile and no file, `addTalk` puts them into every layout where they are free. A file from somebody else must not
+  open the microphone.
+- Names and UIDs of sound devices never go into the log: a name often says whose it is, and a UID can be a Bluetooth address. `kindOfDevice` is for it.
+- Tests take a private aggregate device for headphones: only the process that made it sees it, see `fake`. They never change what is chosen in macOS.
 - The cursor is captured with `CGAssociateMouseAndMouseCursorPosition`. Every way out of the game has to call `freeMouse`, or the user is left without
   a cursor, and without the shortcuts of macOS in every program, see `Shortcuts.m`.
 - A window does not get the release of a key while ⌘ is down, a local event monitor does. So ⌘ alone lets no key go, see `handle:`.

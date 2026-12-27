@@ -15,7 +15,7 @@
 | ⇧⌘S | Share the last screenshot, recording or clip |
 | ⌘↑ ⌘↓ | Volume |
 | ⇧⌘M | Mute |
-| ⌘T | Microphone on or off |
+| ⌘T | Microphone on or off, see also [Hold a key to talk](#hold-a-key-to-talk) |
 | ⌘K | Play with the keyboard and mouse, and stop |
 | ⌘, | Keyboard and mouse settings |
 | ⌘1 to ⌘9 | Keys for another game |
@@ -245,9 +245,36 @@ The first time macOS asks whether ConsoleShift may use it. Join the chat on the 
 - A blue microphone means that you can be heard, a crossed-out one that the microphone is off. While it is on, macOS also shows its orange dot.
 - It is always off when you start watching, and goes off when you go back to the account list. After a short break in the connection the talk goes
   on, after 20 seconds without the PS5 the microphone goes off.
-- ConsoleShift uses the microphone chosen in **System Settings → Sound → Input**. You can change it while you talk.
+- ConsoleShift uses the microphone that is chosen in macOS, or another one from **Sound → Input**. You can change it while you talk.
 - macOS takes the noise and the sound of the game from the speakers out of your voice. If your friends still hear the game, use headphones.
 - To see how loud you are, open **Settings → Sound → Microphone → Adjust Microphone Level** on the PS5 with the microphone on, and talk.
 - With AirPods the game can sound worse while the microphone is on, because Bluetooth then carries both directions. Choosing the Mac's own
-  microphone in System Settings helps.
+  microphone in **Sound → Input** helps. With a key to talk this is so between two presses too, because the microphone stays open.
 - Screenshots, recordings and saved moments never contain your voice.
+
+### Hold a key to talk
+
+If you play with the keyboard and mouse, a key can open the microphone. You are heard only while it is down.
+
+1. Choose **Sound → Hold a Key to Talk…**. In the drawing **Talk in Voice Chat** turns orange.
+2. Press the key you want. Until you choose one, no key does this. N is free in all ready-made profiles.
+3. While you play, hold the key and talk. The corner of the picture says **Microphone on**.
+
+The first press has to open the microphone, which takes a moment, so wait for **Microphone on**. After that the key works at once: the microphone stays
+open between two presses, with the orange dot of macOS, but only silence goes out. It closes when the game gives the mouse back, for example with
+⌘K or ⌘Tab, and after five minutes without a press.
+
+- Your voice goes on for 0.2 seconds after you let the key go, so the end of a word is not cut off.
+- With **Press once to hold** one press turns your voice on and the next one off.
+- The key is the same in all games, unless it does something else there. **Reset This Layout** leaves it alone, and **Leave Empty** takes it away.
+- Files with keys never hold it, so a file from a friend cannot open your microphone.
+- With the microphone on by ⌘T you are heard all the time, and the key changes nothing.
+
+## Speakers and headphones
+
+**Sound → Output** chooses where the game plays, only for ConsoleShift: for example the game in the headphones and the rest of the Mac on the
+speakers. **System Setting** plays where macOS does.
+
+If the chosen headphones or the chosen microphone are disconnected, those of macOS take over. When yours are connected again, ConsoleShift goes back
+to them by itself. Each time the corner of the picture says where the sound goes now. This was tried with simulated devices, not with real
+headphones yet.

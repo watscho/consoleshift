@@ -147,6 +147,7 @@ App *gApp;
 		[me syncProfiles];
 		if (me.home.hidden) [me toast:me.keys.title];
 	};
+	self.keys.onTalk = ^(BOOL down) { [me talkKey:down]; };
 	[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged | NSEventMaskMouseMoved |
 	                                              NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged |
 	                                              NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskRightMouseDragged |
@@ -179,6 +180,7 @@ App *gApp;
 	[self buildMenu];
 	[self buildWindow];
 	[self buildMic];
+	[self startDevices];
 	[self syncProfiles];
 	[self applyDelay];
 

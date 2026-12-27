@@ -39,15 +39,16 @@ static const Spot P[] = {
     {"rl", TICK, 572, 376, 14, 22, "2", 558, 376, 60, -1},
     {"rr", TICK, 648, 376, 14, 22, "3", 662, 376, 80, 1},
     {"ps", ROUND, 470, 390, 30, 30, "PS", 470, 418, 60, 0},
-    {"walk", NONE, 390, 500, 0, 0, "Walk Slowly", 390, 522, 110, 0},
-    {"layout", NONE, 550, 500, 0, 0, "Switch Layout", 550, 522, 110, 0},
+    {"walk", NONE, 320, 500, 0, 0, "Walk Slowly", 320, 522, 110, 0},
+    {"mic", NONE, 470, 500, 0, 0, "Talk in Voice Chat", 470, 522, 110, 0},
+    {"layout", NONE, 620, 500, 0, 0, "Switch Layout", 620, 522, 110, 0},
 };
 #define SPOTS ((int)(sizeof P / sizeof *P))
 #define TOP 28 // empty space at the top of the drawing
 
 // Set All Keys asks for the buttons in this order: movement, then what the right hand does, then the rest
-static const char *const ROW[] = {"lu", "ll", "ld", "lr", "walk", "x",  "o",  "sq", "tr", "l1",  "l2",     "r1",    "r2", "l3",
-                                  "r3", "du", "dl", "dd", "dr",   "ru", "rl", "rd", "rr", "opt", "create", "touch", "ps", "layout"};
+static const char *const ROW[] = {"lu", "ll", "ld", "lr", "walk", "x",  "o",  "sq", "tr",  "l1",     "l2",    "r1", "r2",  "l3",    "r3",
+                                  "du", "dl", "dd", "dr", "ru",   "rl", "rd", "rr", "opt", "create", "touch", "ps", "mic", "layout"};
 
 static void words(NSString *t, double x, double y, double size, NSColor *c, double maxW) { // a line of text centred on a point
 	NSMutableParagraphStyle *s = [NSMutableParagraphStyle new];
@@ -87,7 +88,7 @@ static void words(NSString *t, double x, double y, double size, NSColor *c, doub
 
 @interface PadView : NSView
 @property int chosen, hover; // spots on the drawing, -1 if none
-@property BOOL waits;
+@property BOOL waits, alone; // alone: the game has one layout
 @property (copy) NSIndexSet *lit;
 @property (copy) void (^pick)(int spot);
 - (int)spotAt:(NSPoint)p;
@@ -197,7 +198,9 @@ static void words(NSString *t, double x, double y, double size, NSColor *c, doub
 				[[NSBezierPath bezierPathWithRoundedRect:q xRadius:6.5 yRadius:6.5] fill];
 				words(i == 5 ? @"Create" : @"Options", i == 5 ? p->x - 13 - 24 : p->x + 13 + 24, p->y - 19, 10, g, 60);
 				break;
-			case NONE: words(n, p->x, p->y, 12, g, 150); break;
+			case NONE:
+				if (!_alone || strcmp(p->id, "layout")) words(n, p->x, p->y, 12, g, 150);
+				break;
 			case CROSS: [[NSBezierPath bezierPathWithRoundedRect:q xRadius:6 yRadius:6] fill]; [w setFill]; // then the triangle
 			case TICK: {
 				static const int D[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
@@ -286,6 +289,11 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	[self sync];
 	if (!_w.visible) [_w center];
 	[_w makeKeyAndOrderFront:nil];
+}
+- (void)showKey:(NSString *)action {
+	[self show];
+	[self rest];
+	[self choose:[self spot:action.UTF8String]];
 }
 - (void)sync {
 	if (!_w) return;
@@ -610,6 +618,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	}
 	_pad.chosen = _spot;
 	_pad.waits = _wait >= 0;
+	_pad.alone = _k.layouts.count < 2;
 	_pad.lit = lit;
 	_pad.needsDisplay = YES;
 	for (int i = 0; i < 2; i++) {
@@ -773,6 +782,8 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	                        ? [NSString
 	                              stringWithFormat:@"%@ is now %@, no longer %@", [Keys nameOf:code], [Keys titleOf:a], [Keys titleOf:from]]
 	                        : [NSString stringWithFormat:@"%@ is now %@", [Keys nameOf:code], [Keys titleOf:a]];
+	if (code >= 0 && [a isEqual:@"mic"])
+		_note.stringValue = [_note.stringValue stringByAppendingString:@", also in other games. You are heard while it is down"];
 	[self fill];
 }
 - (void)light:(int)code on:(BOOL)d {

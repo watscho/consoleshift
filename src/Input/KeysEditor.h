@@ -7,6 +7,7 @@
 @interface KeysEditor : NSObject
 - (instancetype)initWithKeys:(Keys *)k;
 - (void)show;
+- (void)showKey:(NSString *)action;     // and waits for a key for this button
 - (void)open:(NSArray<NSURL *> *)files; // keys someone sent: asks before adding them
 - (void)saveTo:(NSURL *)file;           // the chosen profile
 - (void)sync;                           // the profile was changed elsewhere

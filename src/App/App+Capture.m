@@ -62,7 +62,15 @@
 	self.recBtn.contentTintColor = self.recording ? NSColor.systemRedColor : nil;
 	self.recBtn.toolTip = self.recording ? @"Stop Recording (⌘R)" : @"Start Recording (⌘R)";
 	if (CACurrentMediaTime() < _toastEnd) return;
-	self.badgeBtn.hidden = !_lighter;
+	NSString *talk = self.talkSign;
+	self.badgeBtn.hidden = !_lighter || talk;
+	if (talk) {
+		self.badge.hidden = NO;
+		self.badgeText.textColor = NSColor.labelColor;
+		self.badgeText.stringValue = talk;
+		[self placeHint];
+		return;
+	}
 	if (_lighter) {
 		self.badge.hidden = NO;
 		self.badgeBtn.title = @"Cancel";

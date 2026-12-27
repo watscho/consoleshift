@@ -40,6 +40,8 @@ typedef struct {
 @property (atomic) BOOL sharp;         // enlarge the picture ourselves, with sharper edges; begins and ends at a keyframe
 @property (nonatomic) CGSize pixels;   // the size of the picture's place on screen
 - (void)setVolume:(float)v muted:(BOOL)m;
+- (void)playOn:(NSString *)uid;                      // the UID of a sound device; nil: wherever macOS sends the sound
+@property (nonatomic, copy) void (^onNoSound)(void); // that device does not play, so the sound went back to where macOS sends it
 - (NSString *)soundState;
 @property (nonatomic, copy) void (^onFormat)(int w, int h, BOOL hdr);
 @property (nonatomic, copy) void (^onSpeed)(double mbit, double fps);
@@ -60,6 +62,7 @@ typedef struct {
 @property (nonatomic, copy) void (^onClip)(NSString *path, double sec, NSError *e);
 - (void)waitSaved; // wait until the files are fully written
 
-- (CGSize)shownSize; // tests: size of the frame on screen in its own pixels
-- (int)shownNumber;  // tests: frame number from tests/clips/count.h265, -1 if there is no picture
+- (NSString *)soundWay; // tests: the device, pieces of sound that wait, how often they were handed over again, how wrong the clock is, ms
+- (CGSize)shownSize;    // tests: size of the frame on screen in its own pixels
+- (int)shownNumber;     // tests: frame number from tests/clips/count.h265, -1 if there is no picture
 @end
