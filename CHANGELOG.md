@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.18.0
 
 - **Fill the Screen** (⇧⌘F, in the View menu): full screen without black bars on a MacBook and other screens of 16:10. About 5% of the picture is cut
   off on the left and on the right. It is off until you switch it on. Screenshots and recordings keep the whole picture
