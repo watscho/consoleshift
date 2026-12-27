@@ -20,11 +20,11 @@ NSString *const kWakeHint = @"To let this Mac turn it on, open Settings → Syst
 	BOOL seen = _pollHidden || self.win.occlusionState & NSWindowOcclusionStateVisible || _iconOpen;
 	if (!seen && !(self.icon && (_expect || CACurrentMediaTime() >= _nextPoll))) return;
 	_polling = YES;
-	NSString *host = self.recent.firstObject[@"host"] ?: @"";
-	BOOL sweep = seen && _misses % 12 == 2; // gone: search the whole network about once a minute in case the address changed
+	NSString *host = self.recent.firstObject[@"host"] ?: @"", *mine = self.recent.firstObject[@"console"];
+	BOOL walk = seen && _misses % 12 == 2; // gone: search the whole network about once a minute in case the address changed
 	dispatch_async(self.statusQ, ^{
 		Found f = {0};
-		BOOL ok = findPS5(host.UTF8String, sweep, &f);
+		BOOL ok = findPS5(host.UTF8String, mine.UTF8String, walk, &f);
 		NSString *app = @(f.app), *ip = @(f.ip);
 		dispatch_async(dispatch_get_main_queue(), ^{
 			self->_polling = NO;

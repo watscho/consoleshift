@@ -242,7 +242,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	PadView *_pad;
 	NSMutableArray<KeyCap *> *_caps;
 	NSMutableSet<NSNumber *> *_down;
-	NSButton *_slot[2], *_clear, *_inv;
+	NSButton *_slot[2], *_clear, *_inv, *_quick;
 	NSTextField *_note, *_speedT, *_deadT;
 	NSSlider *_speed, *_dead;
 	int _spot, _wait;
@@ -490,13 +490,19 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	_deadT = [self text:@""];
 	for (NSTextField *t in @[ _speedT, _deadT ]) [t.widthAnchor constraintEqualToConstant:t == _speedT ? 44 : 38].active = YES;
 	_inv = [NSButton checkboxWithTitle:@"Invert up and down" target:self action:@selector(slide:)];
+	_quick = [NSButton checkboxWithTitle:@"Quicker mouse" target:self action:@selector(slide:)];
+	_quick.toolTip = @"The camera stops about 15 ms sooner. For a mouse that sends 500 or more reports a second";
+	NSStackView *ticks = [NSStackView stackViewWithViews:@[ _inv, _quick ]]; // one above the other: side by side the row is too long
+	ticks.orientation = NSUserInterfaceLayoutOrientationVertical;
+	ticks.alignment = NSLayoutAttributeLeading;
+	ticks.spacing = 4;
 	NSStackView *m = [NSStackView stackViewWithViews:@[
-		[NSTextField labelWithString:@"Mouse speed"], _speed, _speedT, [NSTextField labelWithString:@"Smallest move"], _dead, _deadT, _inv,
+		[NSTextField labelWithString:@"Mouse speed"], _speed, _speedT, [NSTextField labelWithString:@"Smallest move"], _dead, _deadT, ticks,
 		[NSButton buttonWithTitle:@"Reset This Layout" target:self action:@selector(reset:)],
 		[NSButton buttonWithTitle:@"Done" target:self action:@selector(done:)]
 	]];
 	m.spacing = 8;
-	for (NSView *v in @[ _speedT, _deadT, _inv ]) [m setCustomSpacing:18 afterView:v];
+	for (NSView *v in @[ _speedT, _deadT, ticks ]) [m setCustomSpacing:18 afterView:v];
 	NSStackView *s = [NSStackView stackViewWithViews:@[ top, _pad, _one, _all, m ]];
 	s.orientation = NSUserInterfaceLayoutOrientationVertical;
 	s.alignment = NSLayoutAttributeCenterX;
@@ -575,6 +581,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	_speed.doubleValue = log(_k.speed); // by its logarithm, or everything below 200% would be in the first tenth of the slider
 	_dead.doubleValue = _k.dead;
 	_inv.state = _k.invert;
+	_quick.state = _k.quick;
 	_speedT.stringValue = [NSString stringWithFormat:@"%.0f%%", _k.speed * 100];
 	_deadT.stringValue = [NSString stringWithFormat:@"%.0f%%", _k.dead * 100];
 }
@@ -764,6 +771,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	if (x == _speed) _k.speed = round(exp(_speed.doubleValue) * 100) / 100;
 	if (x == _dead) _k.dead = round(_dead.doubleValue * 100) / 100;
 	_k.invert = _inv.state;
+	_k.quick = _quick.state;
 	[self fill];
 }
 - (void)reset:(id)x {

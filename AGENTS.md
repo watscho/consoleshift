@@ -10,8 +10,9 @@ comes from the bundled C library chiaki-ng. No Xcode project, no package manager
 | Check the machine | `make setup` |
 | Build | `make` → `build/ConsoleShift.app` |
 | Build and open | `make run` |
-| All tests, about a minute, no PS5 | `make test` |
+| All tests, about two minutes, no PS5 | `make test` |
 | One test | `make test ONLY=recording` (names in `tests/run.sh`) |
+| Measure how smooth the picture is, 70 s | `make test ONLY=pace`, not a part of `make test` |
 | Format `src/` | `make format` |
 | Compare `third_party/` with upstream | `make verify` (needs internet) |
 | Redraw `docs/images` | `make screenshots` (needs ffmpeg) |
@@ -32,16 +33,20 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Menus of the app | `src/App/App+Menu.m` |
 | Icon in the macOS menu bar | `src/App/App+MenuBar.m` |
 | Buttons over the picture | `src/App/App+Panel.m` |
-| Delay choices | `src/App/App+Delay.m` |
+| Delay choices, Auto | `src/App/App+Delay.m`, the rule: `autoDelay` in `src/Video/Timing.m` |
 | Connection hints | `src/App/App+Hints.m` |
-| Connection numbers in the corner | `src/App/App+Numbers.m` |
+| Connection numbers in the corner, the panel with the details | `src/App/App+Numbers.m` |
+| Connection report, a CSV file | `src/App/App+Report.m` |
+| Counters: real delay, gaps between frames, lost packets | `src/Video/Timing.m`, `stats:lost:` in `src/Video/Player.m` |
 | Screenshots, recording, the last moment | `src/App/App+Capture.m`, `src/Video/Recorder.m`, the ring in `src/Video/Player.m` |
 | Sharing and the lighter copy | `src/App/App+Share.m`, `src/Video/Lighter.m` |
 | Smoothness, timing, decoding, sound | `src/Video/Player.m` |
 | Sharper picture | `src/Video/Sharper.m`, the part `Sharper picture` in `src/Video/Player.m` |
 | Resolution, frame rate, bitrate | `src/Console/Quality.m` |
+| Speed, Balanced, Quality, Custom | `src/App/App+Presets.m` |
 | Controller, vibration, triggers | `src/Input/Gamepad.m`, `src/App/App+Controller.m` |
 | Keyboard and mouse | `src/Input/Keys.m`, `src/App/App+Keyboard.m` |
+| How mouse movement becomes speed, Quicker mouse | `src/Input/Moves.m` |
 | Driving keys in a car | `carSign` and `weigh` in `src/Input/Gamepad.m`, `car:` in `src/App/App+Keyboard.m` |
 | Typing on the PS5 | `src/App/App+Typing.m` |
 | Microphone, voice chat | `src/Input/Mic.m`, `src/App/App+Mic.m` |
@@ -88,14 +93,18 @@ decides itself).
 - `-[App oneSession:]` blocks the `ctl` queue for the whole session. Do not put other work on that queue.
 - For about 8 seconds after a session the PS5 answers "in use" to its own previous client. This is not another user.
 - The delay changes smoothly only through `setRate:time:atHostTime:` with a moment slightly ahead, see `syncClock:`.
+- Sound never plays less than 0.1 s behind. With a shorter delay frames are shown ahead of it, see `early`: `_vpts` is a frame's place in the
+  stream, for recordings, and `_due` is when it is shown.
 - A frame that builds on a lost one cannot be decoded, and neither can the next ones until a keyframe. `Sharper` notices it and `Player` asks for one.
 - A recording can start only with a keyframe. Ask for one with `needKeyframe`.
 - `AVAssetReaderVideoCompositionOutput` gives a wrong first frame: black, or HDR without conversion. `Lighter` puts the second one in its place.
 - A view inside an open menu must not be replaced or removed: AppKit throws an exception. See `iconTop:`.
 - macOS slows down the timers of an app without windows. See `stayAwake`.
-- macOS draws no frames in a covered window, so tests that count frames keep theirs on top.
+- macOS draws no frames in a covered window, so tests that count frames keep theirs on top. With the screen locked or off they fail.
 - With a VPN on the Mac that looks at every connection, a UDP packet is lost if its socket is closed at once, see
   `wakePS5`, and a UDP socket that calls `connect` without `bind` first is cut off with "Broken pipe". The `connect` test watches for the second.
+- Which preset is on is not saved, `presetNow` sees it from the settings. `custom` holds the user's last own ones.
+- `delay` is always the delay in use. Only when `auto` is on may the app change it by itself.
 - What the user types for the PS5 may be a password. Never log it, only that the PS5 asked.
 - `chiaki_session_toggle_microphone` and `_connect_microphone` write to the connection from the calling thread and can mix with its heartbeat. Use
   `chiaki_ctrl_send_message`, see `tellMic`.

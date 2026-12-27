@@ -101,6 +101,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	int _accN;
 	double _hapT;
 	TriggerFx _fx[2];
+	GCColor *_light;              // of the light bar, nil until the PS5 sends one
 	uint8_t _told[22], _tell[22]; // trigger effects of the last line in the log, and the latest ones
 	BOOL _tellLater, _car;
 	int _carNext, _carGen; // what the triggers say now, waiting to be sure
@@ -183,7 +184,11 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		[self clear];
 		self->_motionLogs = 0;
 	});
-	dispatch_async(_fq, ^{ self->_noHaptics = NO; });
+	dispatch_async(_fq, ^{
+		self->_noHaptics = NO;
+		if (self->_light) c.light.color = self->_light; // the PS5 does not know that the controller was away and sends nothing again
+		[self triggers];
+	});
 	if (self.log)
 		self.log([NSString stringWithFormat:@"controller: %@ (%@), touchpad %d, motion %d, vibration %d", self.name, c.productCategory,
 		                                    [c.extendedGamepad respondsToSelector:@selector(touchpadPrimary)], c.motion != nil,
@@ -344,6 +349,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 	[self quiet:NO];
 	dispatch_async(_fq, ^{
 		memset(self->_fx, 0, sizeof self->_fx);
+		self->_light = nil;
 		self->_scale = self->_trigScale = 1;
 		self->_carGen++;
 		self->_carNext = -1;
@@ -404,9 +410,10 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side) {
 		}
 		case CHIAKI_EVENT_LED_COLOR: {
 			dispatch_async(_fq, ^{
-				self.current.light.color = [[GCColor alloc] initWithRed:x.led_state[0] / 255.f
-				                                                  green:x.led_state[1] / 255.f
-				                                                   blue:x.led_state[2] / 255.f];
+				self->_light = [[GCColor alloc] initWithRed:x.led_state[0] / 255.f
+				                                      green:x.led_state[1] / 255.f
+				                                       blue:x.led_state[2] / 255.f];
+				self.current.light.color = self->_light;
 			});
 			break;
 		}

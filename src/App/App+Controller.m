@@ -26,7 +26,12 @@
 	[self syncPad];
 	if (!came) [self endTip];
 	if (![self canCapture]) return;
-	[self toast:came ? @"Controller connected" : @"Controller disconnected"];
+	// the PS5 sends trigger effects only if the session began with a DualSense
+	BOOL late = came && self.pad.isDualSense && self.pad.on && self.pad.feedback && atomic_load(&gLive) &&
+	            !gSession.connect_info.enable_dualsense;
+	[self toast:late   ? @"Controller connected · reconnect to feel the triggers"
+	            : came ? @"Controller connected"
+	                   : @"Controller disconnected"];
 	[self showTip];
 }
 

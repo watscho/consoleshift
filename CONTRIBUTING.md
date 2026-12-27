@@ -21,7 +21,7 @@ make run
 make test
 ```
 
-`make help` lists all commands. The tests take about a minute and need no PS5. Windows appear by themselves while they run. The tests use their own
+`make help` lists all commands. The tests take about two minutes and need no PS5. Windows appear by themselves while they run. The tests use their own
 settings and accounts. A single test runs with `make test ONLY=recording`; the names are in `tests/run.sh`.
 With `CONSOLESHIFT_QUIET=1` in front the windows stay invisible, which suits the tests that do not measure the picture, such as `home`.
 

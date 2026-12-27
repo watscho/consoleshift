@@ -15,6 +15,7 @@
 |---|---|
 | **PS5 not found** | Check that it is on and on the same network. Allow ConsoleShift in System Settings → Privacy & Security → Local Network. A guest Wi-Fi network usually hides devices from each other. A VPN on the Mac can hide them too |
 | Still not found | Enter the PS5 address: on the console, Settings → Network → Connection Status → View Connection Status |
+| **This is not the PS5 the account was added on** | Another PS5 answered, for example at a friend's home. Turn yours on. If you have a new PS5, add the account again |
 | **The PS5 is busy** | It is closing the last connection, that takes about 10 seconds, or another device is connected. ConsoleShift keeps trying |
 | The PS5 refuses the account | Another account is probably signed in on the console. Switch to the one you chose in the list |
 | The PS5 does not turn on | Turn on both [rest mode settings](getting-started.md#turn-the-ps5-on-from-the-mac). It works from rest mode only |
@@ -53,7 +54,7 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 
 | What you see | What to do |
 |---|---|
-| The picture stutters | Choose a longer delay in the View menu, or raise it little by little with **Custom** there, or 720p in the Quality menu. Connect the PS5 to the router with a cable |
+| The picture stutters | Choose a longer delay or **Auto** in the View menu, or raise it little by little with **Custom** there, or 720p in the Quality menu. Connect the PS5 to the router with a cable |
 | Letters look soft in a large window | Press ⌘E for Sharper Picture. Pressing it again shows the difference |
 | Colours look pale | Choose 1080p without HDR in the Quality menu |
 | Some apps and scenes are black | The PS5 blocks streaming of films and of scenes that a game protects. ConsoleShift cannot change this |
@@ -67,6 +68,43 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 
 A number other than zero is orange. Screenshots and recordings stay clean, and the mini window has no room for the numbers.
 
+**What exactly is wrong?** ⇧⌘I shows more, measured over the last 10 seconds. A dash means that there is nothing to measure, or not yet.
+
+| Number | What it means |
+|---|---|
+| Frames | Frames per second, or **paused** if none came for half a second |
+| Lost, Late | The same as in the short line |
+| Between frames | Usually 17 ms at 60 fps. The second number is the longest pause |
+| Jitter | How far frames come behind their time. If it is larger than the chosen delay, some are shown late: choose a longer one |
+| Lost packets | Small pieces lost on the way. A few do no harm, they are restored |
+| Round trip | From the Mac to the PS5 and back, measured once while connecting |
+| Needed here | The shortest delay that shows 99 of 100 frames in time on this network. It comes after about 45 seconds, and one or two long pauses in 40 seconds do not change it |
+| Real delay | From the moment a frame reaches the Mac until it is shown |
+| To spare | What is left of the delay when a frame is ready. Close to 0 means that the delay is too short |
+| In the queue | How long a frame waits for the Mac. More than a few ms means that the Mac is busy |
+
+For Between frames, Jitter, To spare and In the queue, 95 of 100 frames do as well as the number or better.
+
+**How do I compare a cable with Wi-Fi?** Play for five minutes each way, then choose View → Save Connection Report…. The file opens in Numbers or
+Excel and has one line for every second of the last hour of watching, until you quit ConsoleShift. It holds only numbers: no names, accounts,
+addresses or dates. ConsoleShift does not send it anywhere.
+
+| Column | What it means |
+|---|---|
+| `run` | 1 for the first connection, 2 for the next one, and so on |
+| `elapsed_ms` | Time since the first frame of this connection |
+| `phase` | `start` for the first 5 seconds, then `steady`, or `paused` if no frames came for half a second |
+| `height`, `hdr`, `fps_target`, `sharp`, `delay_ms` | The picture and the settings at that moment. 1 means on |
+| `real_delay_ms`, `spare_p95_ms`, `jitter_p95_ms`, `queue_p95_ms` | Real delay, To spare, Jitter and In the queue from the table above |
+| `rx_fps`, `rx_mbps` | Frames and megabits that arrived in this second |
+| `gap_p95_ms`, `gap_max_ms` | Between frames: 95 of 100, and the longest |
+| `lost`, `late`, `packet_loss_pct` | Lost frames, late frames, share of lost packets |
+| `round_trip_ms` | Measured once while connecting |
+| `needed_ms` | The delay that would have shown 99 of 100 frames of this second in time |
+| `auto` | 1 when Auto chooses the delay |
+
+An empty place means that there was nothing to measure.
+
 ## Reporting a problem
 
 The log of the last launch is in the temporary folder:
@@ -74,6 +112,9 @@ The log of the last launch is in the temporary folder:
 ```bash
 open -R "$TMPDIR/consoleshift.log"
 ```
+
+While you watch, a line with `TIME` comes every 5 seconds. For example, `real delay 150.2 ms` is the time from a frame's arrival at the Mac to the
+screen, and `40.0 ms behind the stream` means that a delay shorter than that shows some frames late.
 
 It has no keys or account IDs, but it does have the address of your PS5 at home. Look through it before you publish it. Never attach
 `accounts.plist`: it opens your console.

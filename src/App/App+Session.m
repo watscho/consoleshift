@@ -13,6 +13,7 @@ static ChiakiOpusDecoder gOpus;
 
 static bool onVideo(uint8_t *buf, size_t n, int32_t lost, bool recovered, void *user) {
 	ChiakiVideoReceiver *vr = gSession.stream_connection.video_receiver;
+	gApp.player.packetLoss = gSession.stream_connection.congestion_control.packet_loss; // the library counts it anew every 0.2 s
 	[gApp.player pushVideo:buf size:n index:vr ? (int)vr->frame_index_cur : 0];
 	return true;
 }
@@ -84,6 +85,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 	self.watching = name;
 	self.win.title = [@"ConsoleShift: " stringByAppendingString:name];
 	LogLine(@"watching with an account from the list");
+	[self keepLines:YES];
 	[self syncPad];
 	_activity = [NSProcessInfo.processInfo
 	    beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled | NSActivityLatencyCritical
@@ -147,6 +149,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 		atomic_store(&gRunning, false);
 		atomic_store(&gWant, false);
 		atomic_store(&gRest, false);
+		[self keepLines:NO];
 		if (self->_activity) [NSProcessInfo.processInfo endActivity:self->_activity];
 		self->_activity = nil;
 		if (atomic_load(&gStopping)) {
@@ -171,7 +174,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 }
 
 // Wake the PS5 and wait until it answers "on"
-- (BOOL)wake:(NSData *)key at:(const char *)ip {
+- (BOOL)wake:(NSData *)key at:(const char *)ip console:(const char *)mine {
 	[self say:@"Turning the PS5 on…"];
 	LogLine(@"the console sleeps, waking it");
 	double t0 = CACurrentMediaTime(), sent = 0;
@@ -182,7 +185,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 		}
 		usleep(700000);
 		Found f = {0};
-		if (findPS5(ip, NO, &f) && f.code == 200) {
+		if (findPS5(ip, mine, NO, &f) && f.code == 200) {
 			_wokeAt = CACurrentMediaTime();
 			LogLine(@"the console turned on in %.0f s", _wokeAt - t0);
 			return YES;
@@ -196,6 +199,18 @@ NSString *refusal(uint32_t r, NSString *name) {
 	return NO;
 }
 
+// The console let this account in, so it is the right one: only now its address and number are worth keeping
+- (void)met:(Found)f with:(NSString *)uid {
+	NSString *ip = @(f.ip), *number = @(f.id);
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSMutableDictionary *a = [self find:uid];
+		if (!a || ([ip isEqual:a[@"host"]] && (!number.length || [number isEqual:a[@"console"]]))) return;
+		a[@"host"] = ip;
+		if (number.length) a[@"console"] = number;
+		saveAccounts(self.accounts);
+	});
+}
+
 // One session from the search to the disconnect. Returns how many seconds the picture was on.
 - (double)oneSession:(NSDictionary *)k {
 	atomic_store(&gReopen, false);
@@ -207,25 +222,21 @@ NSString *refusal(uint32_t r, NSString *name) {
 	if (!_wakeFailed) [self say:@"Looking for the PS5…"];
 	Found f = {0};
 	// neighbouring addresses are not asked every time, about once a minute
-	if (!findPS5([k[@"host"] UTF8String], _tries++ % 6 == 0, &f)) {
-		[self say:@"The PS5 isn't on the network. Turn it on and I'll connect automatically."];
+	if (!findPS5([k[@"host"] UTF8String], [k[@"console"] UTF8String], _tries++ % 6 == 0, &f)) {
+		if (f.other) LogLine(@"a PS5 answered, but not the one of this account");
+		[self say:f.other ? @"This is not the PS5 the account was added on. Turn yours on and I'll connect automatically.\n\n"
+		                    @"To play on this one, add the account again."
+		                  : @"The PS5 isn't on the network. Turn it on and I'll connect automatically."];
 		return 0;
 	}
 	_tries = 0;
-	if (![@(f.ip) isEqual:k[@"host"]]) {
-		NSString *ip = @(f.ip);
-		dispatch_async(dispatch_get_main_queue(), ^{
-			[self find:k[@"uid"]][@"host"] = ip;
-			saveAccounts(self.accounts);
-		});
-	}
 	if (f.code == 620) {
 		if (atomic_exchange(&gRest, false)) {
 			atomic_store(&gRestSent, true);
 			atomic_store(&gWant, false);
 			return 0;
 		} // already asleep
-		if (!_mayWake || ![self wake:rk at:f.ip]) {
+		if (!_mayWake || ![self wake:rk at:f.ip console:f.id]) {
 			[self say:_wakeFailed ? [@"The PS5 didn't turn on. Turn it on yourself and I'll connect automatically.\n\n"
 			                            stringByAppendingString:kWakeHint]
 			                      : @"The PS5 is in rest mode. Turn it on and I'll connect automatically."];
@@ -272,6 +283,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 	chiaki_session_set_event_cb(&gSession, onEvent, NULL);
 	chiaki_session_set_video_sample_cb(&gSession, onVideo, NULL);
 	double first = 0, begin = CACurrentMediaTime();
+	BOOL met = NO;
 	if (chiaki_session_start(&gSession) == CHIAKI_ERR_SUCCESS) {
 		atomic_store(&gLive, true);
 		[self.pad beginSession];
@@ -279,6 +291,15 @@ NSString *refusal(uint32_t r, NSString *name) {
 		double restAt = 0;
 		while (dispatch_semaphore_wait(gQuit, dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC))) {
 			double now = CACurrentMediaTime(), lv = self.player.lastVideo;
+			if (!met && atomic_load(&gConnected)) {
+				met = YES;
+				[self met:f with:k[@"uid"]];
+				uint64_t us = gSession.rtt_us;
+				double rtt = us == 1000 ? 0 : us / 1e6; // exactly 1000 is what the library puts there when it could not measure
+				dispatch_async(dispatch_get_main_queue(), ^{ self->_rtt = rtt; });
+				LogLine(@"packets of up to %u bytes from the PS5 and %u to it, %@", gSession.mtu_in, gSession.mtu_out,
+				        rtt ? @"measured" : @"a guess");
+			}
 			if (!restAt && atomic_load(&gRest) && atomic_load(&gConnected)) { // rest command; the PS5 closes the session itself
 				restAt = now;
 				ChiakiErrorCode g = chiaki_session_goto_bed(&gSession);

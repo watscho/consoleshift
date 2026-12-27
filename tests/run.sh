@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the self-tests: tests/run.sh <test app> [name of one test]
-# No console, controller or permission is needed. Windows appear for up to a minute; do not close them.
+# No console, controller or permission is needed. Windows appear for up to two minutes; do not close them.
 # Every test runs in its own copy of the app with its own settings and home folder, so your accounts are never touched.
 set -uo pipefail
 APP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; ONLY="${2:-}"
@@ -8,6 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; CLIPS="$HERE/clips"
 OUT="$(dirname "$HERE")/build/test/results"
 rm -rf "$OUT"; mkdir -p "$OUT"
 NAMES=(); PIDS=()
+[ "$(ioreg -n Root -d1 | grep -c '"CGSSessionScreenIsLocked"=Yes')" = 0 ] || echo "The screen is locked, so tests that count frames on it will fail."
 
 # start <name> <seconds allowed> <text that must be in the output> <arguments...>
 start() {
@@ -30,24 +31,34 @@ start() {
 start accounts   10 'saved 1, read back the same 1'  --listtest
 start connect    20 'connect done'                   --connecttest
 start nickname   20 'window closed: searching 0'     --nicktest
+start mouse      10 'mouse ok'                       --mousetest
+start presets    20 'presets ok'                     --presettest "$OUT/presets.png"
 start sound      20 'slider 0.35 -> 0.35'            --soundtest "$OUT/sound.png"
 start home       20 'volume up: '                    --hometest "$OUT/home.png"
 start keyboard   45 'keys ok'                        --keytest "$CLIPS/count.h265" "$OUT/keyboard.png"
 start controller 45 'end'                            --padtest "$CLIPS/count.h265" "$OUT/controller.png"
 start playback   50 'playback ok'                         --selftest "$CLIPS/count.h265" 200 "$OUT/playback.png"
+start timing     45 'timing ok'                      --timingtest "$CLIPS/count.h265"
+start report     45 'report ok'                      --reporttest "$CLIPS/count.h265" "$OUT/report.csv"
+start numbers    45 'numbers done'                   --numbertest "$CLIPS/count.h265" "$OUT/numbers.png"
+wait # in two halves: with all of them at once, those above that count milliseconds failed on a busy Mac
+start auto       50 'auto ok'                        --autotest "$CLIPS/count.h265" "$OUT/auto.png"
 start recording  45 'after stop: Recording saved'    --rectest "$CLIPS/count.h265" "$OUT/recording.png" clip mini -delay 0.3
 start hdr        45 'after stop: Recording saved'    --rectest "$CLIPS/ramp.h265" "$OUT/hdr.png" hdr -delay 1
 start typing     45 'typing done'                    --typetest "$CLIPS/count.h265" "$OUT/typing.png"
 start mic        45 'mic done'                       --mictest "$CLIPS/count.h265" "$OUT/mic.png"
-start numbers    45 'numbers done'                   --numbertest "$CLIPS/count.h265" "$OUT/numbers.png"
 start share      45 'share done'                     --sharetest "$CLIPS/count.h265" "$OUT/share.png"
 start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h265" "$OUT/share-hdr.png" hdr
 start icon       90 'icon done'                      --icontest "$OUT/icon.png"
 start hint-loss  50 'shown: '                        --hinttest "$CLIPS/count.h265" loss yes "$OUT/hint-loss.png"
 start hint-late  50 'hidden, delay 1.0'              --hinttest "$CLIPS/count.h265" late yes "$OUT/hint-late.png"
 start hint-clean 50 'end: shown 0'                   --hinttest "$CLIPS/count.h265" clean - "$OUT/hint-clean.png"
-wait # the next one counts every frame on screen, so it needs the computer for itself
+wait # the next two count every frame on screen, so each needs the computer for itself
+start delay      40 'delay ok'                       --delaytest "$CLIPS/count.h265" 0.15,0.05,0.15,0.05,0.15,0.05,0.15,0.05,0.1,0
+wait
 start sharp      45 'sharp done'                     --sharptest "$CLIPS/count.h265" "$OUT/sharp.png"
+# a minute of measuring rather than a check, so it runs only by its name
+[ "$ONLY" != pace ] || start pace 90 'pace ok'       --pacetest "$CLIPS/count.h265" "$OUT/pace.csv"
 [ ${#NAMES[@]} -gt 0 ] || { echo "No test named \"$ONLY\""; exit 1; }
 
 bad=0
@@ -55,5 +66,6 @@ for i in "${!NAMES[@]}"; do
 	wait "${PIDS[$i]}" 2>/dev/null; n=${NAMES[$i]}
 	if [ -f "$OUT/$n/failed" ]; then bad=1; printf 'FAIL  %-11s %s\n' "$n" "$(head -3 "$OUT/$n/failed" | tr '\n' ';')"; else printf 'ok    %s\n' "$n"; fi
 done
+[ "$ONLY" != pace ] || cat "$OUT/pace/output.txt"
 echo "Output and pictures: build/test/results"
 exit $bad

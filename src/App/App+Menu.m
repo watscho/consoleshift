@@ -31,8 +31,10 @@
 	[e addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
 	[e addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
 	NSMenu *q = add(@"Quality");
+	[q addItem:[NSMenuItem sectionHeaderWithTitle:@"Quality and delay"]];
+	[self fillPresets:q];
 	for (NSString *k in @[ @"picture", @"fps" ]) {
-		if (q.numberOfItems) [q addItem:NSMenuItem.separatorItem];
+		[q addItem:NSMenuItem.separatorItem];
 		for (NSNumber *n in qValues(k)) {
 			NSMenuItem *i = [q addItemWithTitle:qName(k, n.intValue) action:@selector(pickQuality:) keyEquivalent:@""];
 			i.target = self;
@@ -58,6 +60,13 @@
 	NSMenuItem *nu = [v addItemWithTitle:@"Connection Numbers" action:@selector(toggleNumbers:) keyEquivalent:@"i"];
 	nu.target = self;
 	nu.subtitle = @"Frames, speed and losses in the corner of the picture";
+	NSMenuItem *de = [v addItemWithTitle:@"Connection Details" action:@selector(toggleDetails:) keyEquivalent:@"i"];
+	de.target = self;
+	de.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+	de.subtitle = @"The real delay, the network and the buffer, measured all the time";
+	NSMenuItem *re = [v addItemWithTitle:@"Save Connection Report…" action:@selector(saveReport:) keyEquivalent:@""];
+	re.target = self;
+	re.subtitle = @"The same numbers for every second, as a table";
 	NSMenuItem *hi = [v addItemWithTitle:@"Connection Hints" action:@selector(toggleHints:) keyEquivalent:@""];
 	hi.target = self;
 	hi.subtitle = @"Advice when you start to play, and when frames get lost or come late";
@@ -134,6 +143,7 @@
 		i.title = qName(k, n);
 		i.state = qGet(k) == n;
 	}
+	if (i.action == @selector(pickPreset:)) return [self checkPreset:i];
 	if (i.action == @selector(toggleIcon:)) i.state = self.icon != nil;
 	if (i.action == @selector(toggleTyping:)) i.state = [self canType];
 	if (i.action == @selector(toggleSharp:)) i.state = self.player.sharp;
@@ -170,7 +180,11 @@
 	if (i.action == @selector(togglePad:)) i.state = self.pad.on;
 	if (i.action == @selector(togglePadFx:)) i.state = self.pad.feedback;
 	if (i.action == @selector(tapPS:)) return [self canCapture];
-	if (i.action == @selector(toggleNumbers:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"numbers"];
+	if (i.action == @selector(toggleNumbers:))
+		i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"numbers"] &&
+		          ![NSUserDefaults.standardUserDefaults boolForKey:@"details"];
+	if (i.action == @selector(saveReport:)) return _lines.count > 0;
+	if (i.action == @selector(toggleDetails:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"details"];
 	if (i.action == @selector(toggleHints:)) i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"hints"];
 	if (i.action == @selector(pickMoment:)) i.state = i.tag == (self.player.replay ? (int)self.player.replayLen : 0);
 	if (i.action == @selector(toggleRecording:)) {
@@ -180,7 +194,7 @@
 	if (i.action == @selector(turnOn:)) return !atomic_load(&gRunning) && _state == 620 && !_expect && self.accounts.count;
 	if (i.action == @selector(rest:))
 		return atomic_load(&gRunning) ? atomic_load(&gConnected) : _state == 200 && !_expect && self.accounts.count;
-	if (i.action == @selector(pickDelay:)) i.state = fabs([i.representedObject doubleValue] - self.player.delay) < 0.01;
+	if (i.action == @selector(pickDelay:)) i.state = [self isDelay:i];
 	if (i.action == @selector(toggleMic:)) {
 		i.state = _talk;
 		return _talk || [self canCapture];
@@ -191,9 +205,14 @@
 
 - (void)toggleSharp:(id)x {
 	BOOL on = !self.player.sharp;
+	[self useSharp:on];
+	[self syncPreset];
+	if ([self canCapture]) [self toast:on ? @"Sharper picture on" : @"Sharper picture off"];
+}
+
+- (void)useSharp:(BOOL)on {
 	[NSUserDefaults.standardUserDefaults setBool:on forKey:@"sharp"];
 	self.player.sharp = on;
-	if ([self canCapture]) [self toast:on ? @"Sharper picture on" : @"Sharper picture off"];
 }
 
 - (void)pickQuality:(NSMenuItem *)i {
@@ -214,8 +233,9 @@
 }
 
 - (void)syncQuality {
+	[self syncPreset];
 	for (NSView *x in self.quality.arrangedSubviews) {
-		if (![x isKindOfClass:NSPopUpButton.class]) continue;
+		if (![x isKindOfClass:NSPopUpButton.class] || x == self.preset) continue;
 		NSPopUpButton *b = (id)x;
 		NSString *k = b.identifier;
 		[b removeAllItems];

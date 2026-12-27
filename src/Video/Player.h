@@ -1,18 +1,19 @@
 // Decodes and shows the stream with a chosen delay, keeps the last seconds in memory, feeds recordings.
+#import "Timing.h"
 #import <AVFoundation/AVFoundation.h>
 
 #define FPS 60.0
 
 // How frames arrived over 5 seconds: received, lost, too late to show, visible pauses; smallest margin, longest pause, delay, how long the
-// picture has been on
+// picture has been on, the delay they needed
 typedef struct {
 	int frames, lost, late, jerks;
-	double lead, gap, delay, age;
+	double lead, gap, delay, age, need;
 } NetWin;
 
 // Everything counted since the session began. The difference of two gives any interval.
 typedef struct {
-	double at, bytes;
+	double at, bytes, began; // began: when the session did, 0 before its first frame
 	int frames, lost, late;
 } Totals;
 
@@ -25,7 +26,9 @@ typedef struct {
 - (void)setHEVC:(BOOL)hevc hdr:(BOOL)hdr;
 - (void)setChannels:(int)ch rate:(int)rate;
 - (void)pushVideo:(const uint8_t *)buf size:(size_t)size index:(int)idx; // one frame in Annex B; index is the PS5's frame number
+- (void)pushVideo:(const uint8_t *)buf size:(size_t)size index:(int)idx at:(double)now; // tests: with a made-up arrival time
 - (void)pushPCM:(const int16_t *)buf samples:(size_t)n;
+@property (atomic) double packetLoss;                   // share of packets lost on the way just now, 0 to 1
 - (void)reset;                                          // a new session: forget everything about the old one
 @property (nonatomic, copy) void (^needKeyframe)(void); // ask the console for a keyframe
 @property (atomic) double lastVideo;                    // when the last frame arrived
@@ -39,8 +42,9 @@ typedef struct {
 - (NSString *)soundState;
 @property (nonatomic, copy) void (^onFormat)(int w, int h, BOOL hdr);
 @property (nonatomic, copy) void (^onSpeed)(double mbit, double fps);
-@property (nonatomic, copy) void (^onNet)(NetWin w); // every 5 s: how frames arrived
-- (void)totals:(void (^)(Totals))done;               // answers on the main thread
+@property (nonatomic, copy) void (^onNet)(NetWin w);    // every 5 s: how frames arrived
+- (void)totals:(void (^)(Totals))done;                  // answers on the main thread
+- (void)timing:(double)sec then:(void (^)(Timing))done; // of the last seconds, up to 17; answers on the main thread
 
 // ---- Screenshots, recording, the last seconds
 - (NSData *)png; // the frame on screen now, nil if there is none

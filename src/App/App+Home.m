@@ -69,6 +69,11 @@
 	self.homeVolume = [self makeVolume];
 	[snd addArrangedSubview:self.homeMute];
 	[snd addArrangedSubview:self.homeVolume];
+	self.preset = [NSPopUpButton new];
+	self.preset.toolTip = @"Sets quality, delay and Sharper Picture at once";
+	self.preset.accessibilityLabel = @"Preset";
+	[self fillPresets:self.preset.menu];
+	[self.quality addArrangedSubview:self.preset];
 	for (NSString *k in @[ @"picture", @"fps" ]) {
 		NSPopUpButton *b = [NSPopUpButton new];
 		b.identifier = k;

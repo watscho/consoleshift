@@ -9,7 +9,7 @@ typedef struct {
 	ChiakiCodec codec;
 	unsigned mbit;
 } PictureMode;
-enum { PIC_1080 = 1, PICS = 5 };
+enum { PIC_HDR = 0, PIC_1080 = 1, PICS = 5 };
 extern const PictureMode kPic[PICS];
 
 int qGet(NSString *k);                     // current value of a setting, always valid

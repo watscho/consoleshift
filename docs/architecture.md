@@ -20,12 +20,19 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
 ## From the PS5 to the screen
 
 1. **Search.** `findPS5` asks the last known address, then the whole network, on UDP port 9302. The answer 200 means on, 620 means rest mode.
+   The answer also has the console's number, `host-id`. An account keeps it as `console` and then accepts no other PS5, see `weighAnswer`. The
+   address and the number are saved only after the PS5 has let the account in, see `met:with:`.
 2. **Waking.** If the PS5 sleeps, `wakePS5` sends a signal with the account's key and the app waits for the answer 200.
 3. **Session.** `-[App oneSession:]` starts a chiaki-ng session with the account's keys. The library authenticates, decrypts, puts packets back
    together and restores lost ones.
+   Speed, Balanced and Quality are not saved: `presetNow` compares the settings with the rows of `kPreset`, and what fits none of them is Custom.
 4. **Player.** Every complete frame, still compressed, goes to `-[Player pushVideo:size:index:]`. Sound arrives decoded as PCM. Each frame gets
    a place on the stream clock from its number and not from its arrival time, so frames that come in bursts still play evenly.
 5. **Delay.** A frame is shown `delay` seconds after its place on the clock. Interruptions shorter than the delay are invisible.
+   Sound needs at least 0.1 seconds or it breaks up, so with 0.05 the sound stays at 0.1 and the picture is shown 0.05 earlier, see `early`.
+   With **Auto** the app moves the delay itself, see `autoDelay` in `Timing.m`. Every 5 seconds the player says which delay would have shown 99 of
+   100 frames in time, and the third worst of the last eight answers counts, so two pauses in 40 seconds change nothing. On made-up networks 95 of
+   100 was not enough: Auto went down to 0.05 with up to 1% of frames late on good Wi-Fi, against 0.2% or less with 99.
 6. **Screen.** `AVSampleBufferDisplayLayer` decodes on the Mac's video chip, HDR included.
 7. **Sharper picture**, when it is on. `Sharper` decodes the frame itself, enlarges the brightness with a Lanczos filter, sharpens the edges with Metal
    and hands the finished frame to the same layer. The layer cannot change from compressed to finished frames in the middle, so the switch
@@ -40,8 +47,20 @@ tried too and gave 0.939: it adds halos to letters. In photographs without fine 
 compressed frames in memory, about 50 MB for 30 seconds at the usual 10 to 12 Mbit/s. A file can only start with a keyframe, so the player asks the console
 for one when it needs it.
 
+**Measuring.** The player notes a few numbers about every frame, see `Timing.h`: the gap since the one before, how far it is behind its place in the
+stream, its wait in the queue, what is left until it is shown, and the packets lost at that moment, which the library counts. The last 1024
+frames are kept, and `timing:then:` sums up any part of them. The real delay is the wait plus what is left. In the `delay` test the screen shows a
+frame about 4 ms later than that. The way from the console to the Mac is not in it: the PS5 does not say when it sent a frame.
+`make test ONLY=pace` measures the other end, the screen: when every frame of the clip appears, for an even stream, jitter, pauses of 80 and 150 ms
+and lost frames, with a delay of 0.15 and 0.05 s, with the sharper picture and without. "Even again" is the time from the last good frame to the
+first of five even ones. "Blind" is the longest time the test itself did not look at the screen: above 10 ms the Mac was busy, so measure again.
+While somebody watches, `App+Report.m` sums up every second into one line of text and keeps the last 3600 in memory for the connection report.
+
 **Input** goes the other way. `Gamepad` collects the state of the real controller, adds what `Keys` has pressed and passes a single
-`ChiakiControllerState` to the session. Mouse speed becomes the tilt of the right stick.
+`ChiakiControllerState` to the session. Mouse speed becomes the tilt of the right stick: `Moves` measures it over the last 32 ms. With **Quicker
+mouse** it takes 16 ms while the mouse sends enough reports. With 16 ms for everything a slow movement lets the stick drop to the centre, and 8 ms
+does so half of the time; `make test ONLY=mouse` prints the comparison to `build/test/results/mouse/output.txt`. A press lasts at least 50 ms and
+the pause before the next one at least 35 ms, or a game could miss them. Quicker presses wait for their turn, at most two of them, see `step:`.
 
 **Typing.** When a game or the system opens the on-screen keyboard, the PS5 tells the session, and `App+Typing.m` shows a text field. Every change
 goes out as the whole text. The PS5 answers with the text it has now, and answers to older changes are skipped. Return accepts the text, Esc

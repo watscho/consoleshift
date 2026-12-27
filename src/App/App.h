@@ -34,7 +34,7 @@
 @property NSTextField *statusDot, *statusText;
 @property NSButton *powerBtn, *homeMute;
 @property NSSlider *homeVolume;
-@property NSPopUpButton *delay;
+@property NSPopUpButton *delay, *preset;
 @property NSMutableArray<DelayScale *> *scales; // on the first screen and in the View menu
 @property dispatch_queue_t statusQ;
 

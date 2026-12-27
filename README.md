@@ -11,7 +11,9 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
 
 - **Picture:** up to 1080p HDR at 60 frames per second. The PS5 does not stream 4K to it, [here is why](docs/architecture.md#what-we-learned-about-the-ps5).
 - **Sharper picture:** clearer letters and edges when 1080p is enlarged to the size of your screen.
-- **Delay of your choice:** 0.15 seconds to start with, or anything from none to 3 seconds, which hides Wi-Fi glitches.
+- **Delay of your choice:** 0.15 seconds to start with, or anything from none to 3 seconds, which hides Wi-Fi glitches. **Auto** finds the
+  shortest one your network allows.
+- **Speed, Balanced or Quality:** one choice sets the picture and the delay together. Your own settings are kept as Custom.
 - **Controller:** a DualSense connected to the Mac works with its sticks, touchpad, motion, vibration and adaptive triggers.
   Other controllers that macOS supports work too, without the DualSense effects.
 - **Keyboard and mouse:** ready-made keys for GTA, Red Dead Redemption 2, Cyberpunk 2077, Elden Ring and other games. Change any of them
@@ -21,7 +23,7 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
 - **Voice chat:** talk with the Mac's microphone. One button turns it on and off. The PS5 hears the voice, but a chat with other people has
   not been tried yet.
 - **Capture:** screenshots, recording, saving the last moment after something great has already happened, and sharing it.
-- **Connection numbers:** frames, speed and losses in a corner of the picture (⌘I), to see whether the network keeps up.
+- **Connection numbers:** frames, speed and losses in a corner of the picture (⌘I), to see whether the network keeps up. More of them with ⇧⌘I.
 - **Mini window:** a small picture that stays on top while you do something else.
 - **Power:** see whether the PS5 is on, turn it on and put it in rest mode from the Mac.
 - **Menu bar icon:** the same and connecting, without opening the window.

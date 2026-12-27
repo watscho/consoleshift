@@ -1,6 +1,7 @@
 #import "Accounts.h"
 
-// Record: uid, name, account (8-byte ID, may be missing), regist_key, rp_key, target, host, last (when it was last used)
+// Record: uid, name, account (8-byte ID, may be missing), regist_key, rp_key, target, host, console (the number of the PS5, once known),
+// last (when it was last used)
 static NSString *dataFile(NSString *name) {
 	NSString *dir = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject
 	    stringByAppendingPathComponent:@"local.ps5-view"];

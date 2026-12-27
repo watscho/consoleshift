@@ -1,0 +1,13 @@
+// Turns mouse movement into speed. A mouse tells how far it went, a stick means how fast.
+#include <stdbool.h>
+
+#define WINDOW 0.032 // time over which the speed is measured, s
+typedef struct {
+	double x[64], y[64], t[64];
+	int n;
+	bool brisk; // enough reports come for the quicker way
+} Moves;
+
+void addMove(Moves *m, double now, double x, double y);
+// Points per second over the last `window` seconds. quick: over half of it while enough reports come. Both 0: the mouse has stopped.
+void speedOf(Moves *m, double now, double window, bool quick, double *x, double *y);

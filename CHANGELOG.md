@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.13.0
+
+- **Speed**, **Balanced** and **Quality**: one choice for picture, frame rate, delay and Sharper Picture, on the first screen and in the Quality menu.
+  What you have set yourself stays as it is and is called **Custom**, and you can come back to it. If the picture has to reconnect, the menu
+  says so before you click, and it reconnects once
+- **Auto** in the list of delays: the delay is as short as the network allows, from 0.05 to 0.3 seconds. It grows after several bad moments, not after
+  one, and gets shorter by one frame at a time, at most every 30 seconds. It is off until you choose it, and a delay you choose yourself never
+  changes by itself
+- A delay of 0.05 seconds is really that short now. Until now the picture came as late as with 0.1. The sound cannot be that quick without
+  breaking up, so with 0.05 it follows about 0.05 seconds after the picture
+- Connection Details (⇧⌘I): a panel in the corner of the picture with the real delay, the delay this network needs, how evenly frames come, how much of
+  the delay is left, lost packets and more. The short line of ⌘I stays as it was
+- View → Save Connection Report… writes the same numbers as a table (CSV), one line for every second of the last hour of watching. It holds only
+  numbers and is not sent anywhere
+- **Quicker mouse** in Keyboard and Mouse Settings: with a mouse that sends 500 or more reports a second the camera follows a quick movement about
+  0.01 seconds sooner and stops about 0.015 seconds sooner. Slow aiming stays as smooth as before. It is off until you tick it, separately
+  for every game, and goes into a file with keys. The numbers were measured with simulated mice
+- Two very quick clicks or key presses reach the game as two. They could melt into one, for example with a double tap on a trackpad
+- A DualSense that drops out and comes back in the middle of a game gets its trigger effects and the colour of its light back at once. If the
+  connection to the PS5 began without a DualSense, a short line says that the triggers need a new one
+- ConsoleShift knows your PS5 from others by its number. In somebody else's home it no longer takes their PS5 for yours, sends it no wake-up
+  signal and does not forget the address of your own. An account you added earlier learns the number the next time you connect
+- The log has a new line every 5 seconds: the real delay from a frame's arrival to the screen, how evenly frames come, how long they wait, and how
+  many packets are lost on the way, also those that were restored
+
 ## 0.11.0
 
 - GTA VI: in a car the keys change to Driving by themselves, and back when you get out. ConsoleShift goes by the resistance the game gives to the

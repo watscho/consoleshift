@@ -1,6 +1,7 @@
 #import "Keys.h"
 #import "Games.h"
 #import "Log.h"
+#import "Moves.h"
 #import <QuartzCore/QuartzCore.h>
 
 enum { BTN, L2, R2, LEFT, RIGHT, WALK, LAYOUT };
@@ -40,9 +41,10 @@ static const struct {
 };
 #define N ((int)(sizeof A / sizeof *A))
 #define CODES 1040
-#define HOLD 0.05    // shortest press, s: a trackpad tap lasts an instant and the game could miss it
-#define WINDOW 0.032 // time over which mouse speed is measured, s
-#define FULL 1600.0  // points per second that push the stick all the way (speed 1)
+#define HOLD 0.05   // shortest press, s: a trackpad tap lasts an instant and the game could miss it
+#define GAP 0.035   // shortest pause between two presses, s: a little more than one frame of a game at 30 fps
+#define WAIT 2      // presses that wait for their turn; more would go on after the fingers have stopped
+#define FULL 1600.0 // points per second that push the stick all the way (speed 1)
 
 // Added to every ready-made layout, unless the game uses the action or the key itself
 #define USUAL "du ↑, dd ↓, dl ←, dr →, opt Esc P, create B, touch V M, layout T"
@@ -64,11 +66,11 @@ static const Game *game(NSString *id) {
 @implementation Keys {
 	NSMutableDictionary<NSString *, NSMutableDictionary *> *_all; // profile id: what differs from the ready-made one
 	NSMutableArray<Map *> *_map;                                  // layouts of the chosen profile
-	BOOL _down[CODES];
-	double _downT[CODES];
+	BOOL _held[CODES], _down[CODES];                              // what the key does; what the game gets
+	int _more[CODES];                                             // presses the game has not got yet
+	double _next[CODES];                                          // when the game may get the next change
 	int _gen[CODES];
-	double _mx[64], _my[64], _mt[64];
-	int _mn;
+	Moves _moves;
 	dispatch_source_t _tick;
 	float _rx, _ry;
 }
@@ -350,6 +352,7 @@ static int at(Map *m, NSString *a, int i) {
 	_speed = MIN(MAX([own(@"speed", @"mouseSpeed") ?: @SPEED doubleValue], SLOWEST), FASTEST);
 	_dead = MIN(MAX([own(@"dead", @"mouseDead") ?: @DEAD doubleValue], 0), 1);
 	_invert = [own(@"invert", @"mouseInvert") boolValue];
+	_quick = [_all[p][@"quick"] isKindOfClass:NSNumber.class] && [_all[p][@"quick"] boolValue];
 }
 - (void)keep:(id)v as:(NSString *)k {
 	if (!_all[_profile]) _all[_profile] = [NSMutableDictionary new];
@@ -372,6 +375,10 @@ static int at(Map *m, NSString *a, int i) {
 - (void)setInvert:(BOOL)v {
 	_invert = v;
 	[self keep:@(v) as:@"invert"];
+}
+- (void)setQuick:(BOOL)v {
+	_quick = v;
+	[self keep:@(v) as:@"quick"];
 }
 
 #pragma mark Profiles
@@ -418,9 +425,15 @@ static int at(Map *m, NSString *a, int i) {
 	NSString *p = NSUUID.UUID.UUIDString;
 	NSMutableArray *maps = [NSMutableArray new];
 	for (Map *m in _map) [maps addObject:[m copy]];
-	_all[p] =
-	    [@{@"name" : name, @"game" : @([self game]->id), @"keys" : maps, @"speed" : @(_speed), @"dead" : @(_dead), @"invert" : @(_invert)}
-	        mutableCopy];
+	_all[p] = [@{
+		@"name" : name,
+		@"game" : @([self game]->id),
+		@"keys" : maps,
+		@"speed" : @(_speed),
+		@"dead" : @(_dead),
+		@"invert" : @(_invert),
+		@"quick" : @(_quick)
+	} mutableCopy];
 	[self choose:p];
 }
 - (void)rename:(NSString *)name {
@@ -453,7 +466,8 @@ static int at(Map *m, NSString *a, int i) {
 		@"layouts" : maps,
 		@"speed" : @(_speed),
 		@"dead" : @(_dead),
-		@"invert" : @(_invert)
+		@"invert" : @(_invert),
+		@"quick" : @(_quick)
 	};
 	return [NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:nil];
 }
@@ -495,13 +509,13 @@ static int at(Map *m, NSString *a, int i) {
 	if (name.length > 60) name = [name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:60].location];
 	name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
 	NSMutableDictionary *p = [@{@"name" : name.length ? name : @(g->name), @"game" : @(g->id), @"keys" : keys} mutableCopy];
-	for (NSString *k in @[ @"speed", @"dead", @"invert" ])
+	for (NSString *k in @[ @"speed", @"dead", @"invert", @"quick" ])
 		if ([d[k] isKindOfClass:NSNumber.class]) p[k] = d[k];
 	return p;
 }
 - (BOOL)is:(NSDictionary *)a like:(NSDictionary *)b { // the name of the added one may have got a number
 	if (![a[@"name"] hasPrefix:b[@"name"]] || ![a[@"game"] isEqual:b[@"game"]]) return NO;
-	for (NSString *k in @[ @"speed", @"dead", @"invert" ])
+	for (NSString *k in @[ @"speed", @"dead", @"invert", @"quick" ])
 		if (a[k] != b[k] && ![a[k] isEqual:b[k]]) return NO;
 	NSArray *x = [a[@"keys"] isKindOfClass:NSArray.class] ? a[@"keys"] : nil, *y = b[@"keys"];
 	if (x.count != y.count) return NO;
@@ -566,10 +580,11 @@ static int at(Map *m, NSString *a, int i) {
 - (void)setCaptured:(BOOL)c {
 	_captured = c;
 	for (int i = 0; i < CODES; i++) {
-		_down[i] = NO;
+		_held[i] = _down[i] = NO;
+		_more[i] = _next[i] = 0;
 		_gen[i]++;
 	}
-	_mn = 0;
+	_moves = (Moves){0};
 	_rx = _ry = 0;
 	if (!c && _tick) {
 		dispatch_source_cancel(_tick);
@@ -609,46 +624,38 @@ static int at(Map *m, NSString *a, int i) {
 	}
 }
 - (void)press:(int)c down:(BOOL)d {
-	if (c < 0 || c >= CODES || !_captured) return;
-	if (d && _down[c]) {
-		_gen[c]++;
-		return;
-	} // pressed again before the minimum hold ended: no release needed any more
-	double now = CACurrentMediaTime();
-	int g = ++_gen[c];
+	if (c < 0 || c >= CODES || !_captured || d == _held[c]) return;
+	_held[c] = d;
 	if (d) {
-		_down[c] = YES;
-		_downT[c] = now;
+		_more[c] = MIN(_more[c] + 1, WAIT);
 		if ([self code:@"layout" slot:0 layout:_layout] == c || [self code:@"layout" slot:1 layout:_layout] == c) {
 			_layout = !_layout && _map.count > 1;
 			if (self.onLayout) self.onLayout();
 		}
-	} else {
-		double left = HOLD - (now - _downT[c]);
-		if (left > 0) {
-			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, left * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-				if (self->_gen[c] == g) {
-					self->_down[c] = NO;
-					[self update];
-				}
-			});
-			return;
-		}
-		_down[c] = NO;
 	}
-	[self update];
+	[self step:c];
+}
+// Quick presses must not melt into one: each lasts at least HOLD, with at least GAP before the next. The rest goes through at once.
+- (void)step:(int)c {
+	BOOL d = _down[c] ? _held[c] && !_more[c] : _more[c] > 0;
+	if (d == _down[c]) return;
+	double now = CACurrentMediaTime(), left = _next[c] - now;
+	if (left <= 0) {
+		_down[c] = d;
+		_more[c] -= d;
+		_next[c] = now + (d ? HOLD : GAP);
+		[self update];
+		[self step:c];
+		return;
+	}
+	int g = ++_gen[c];
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, left * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+		if (self->_gen[c] == g) [self step:c];
+	});
 }
 - (void)moveX:(double)dx y:(double)dy {
 	if (!_captured) return;
-	if (_mn == 64) {
-		memmove(_mx, _mx + 1, 63 * sizeof *_mx);
-		memmove(_my, _my + 1, 63 * sizeof *_my);
-		memmove(_mt, _mt + 1, 63 * sizeof *_mt);
-		_mn = 63;
-	}
-	_mx[_mn] = dx;
-	_my[_mn] = dy;
-	_mt[_mn++] = CACurrentMediaTime();
+	addMove(&_moves, CACurrentMediaTime(), dx, dy);
 	if (_tick) return;
 	_tick = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
 	dispatch_source_set_timer(_tick, DISPATCH_TIME_NOW, 8 * NSEC_PER_MSEC, 0);
@@ -658,23 +665,13 @@ static int at(Map *m, NSString *a, int i) {
 }
 // A mouse reports distance, a stick means speed. The faster the movement, the further the stick; when it stops, the stick is centred.
 - (void)look {
-	double now = CACurrentMediaTime(), x = 0, y = 0;
-	int k = 0;
-	while (k < _mn && now - _mt[k] > WINDOW) k++;
-	if (k) {
-		_mn -= k;
-		memmove(_mx, _mx + k, _mn * sizeof *_mx);
-		memmove(_my, _my + k, _mn * sizeof *_my);
-		memmove(_mt, _mt + k, _mn * sizeof *_mt);
-	}
-	for (int i = 0; i < _mn; i++) {
-		x += _mx[i];
-		y += _my[i];
-	}
-	double v = hypot(x, y) / WINDOW * _speed / FULL, m = v > 0.002 ? _dead + (1 - _dead) * MIN(v, 1) : 0, len = hypot(x, y);
+	double x, y;
+	speedOf(&_moves, CACurrentMediaTime(), WINDOW, _quick, &x, &y);
+	_reports = MAX(_reports, (int)(_moves.n / WINDOW));
+	double len = hypot(x, y), v = len * _speed / FULL, m = v > 0.002 ? _dead + (1 - _dead) * MIN(v, 1) : 0;
 	_rx = m ? x / len * m : 0;
 	_ry = m ? y / len * m * (_invert ? -1 : 1) : 0;
-	if (!_mn && _tick) {
+	if (!_moves.n && _tick) {
 		dispatch_source_cancel(_tick);
 		_tick = nil;
 	}

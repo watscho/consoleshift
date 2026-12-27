@@ -29,7 +29,7 @@ int main(int argc, const char **argv) {
 		// --find [address]: look for the PS5 and print "found address code"; handy when it is not found
 		if (argc >= 2 && !strcmp(argv[1], "--find")) {
 			Found f = {0};
-			BOOL ok = findPS5(argc > 2 ? argv[2] : NULL, YES, &f);
+			BOOL ok = findPS5(argc > 2 ? argv[2] : NULL, NULL, YES, &f);
 			printf("%d %s %d\n", ok, f.ip, f.code);
 			return 0;
 		}

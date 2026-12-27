@@ -49,6 +49,8 @@ static double clockNext(Clock *c, double arr, double step) {
 	return c->pts;
 }
 
+#define WARMUP 60 // the first frames of a session come in a heap and say nothing about the network
+
 @implementation Player {
 	dispatch_queue_t _q;
 	AVSampleBufferVideoRenderer *_vr;
@@ -60,6 +62,7 @@ static double clockNext(Clock *c, double arr, double step) {
 	BOOL _hevc, _hdr, _started, _waitKey;
 	double _t0, _vpts, _fps, _fpsT;
 	Clock _vc, _ac;
+	double _due; // when the last frame is shown, on the display clock
 	double _fpsGap;
 	int _fpsN, _lastIdx, _rate, _channels;
 	// statistics for the interval
@@ -75,6 +78,8 @@ static double clockNext(Clock *c, double arr, double step) {
 	double _statT, _lastArr, _maxGap, _minLead;
 	int _frames, _late, _skipped, _lost, _jerks;
 	Totals _all;
+	Beats _beats;
+	double _settled; // the display clock is right from then on
 	// sharper picture
 	Sharper *_sharper;
 	BOOL _sharpOn, _sharpBad; // frames go through it now; it does not work here
@@ -121,7 +126,7 @@ static double clockNext(Clock *c, double arr, double step) {
 // and make the file start showing at what was on screen when the button was pressed.
 - (void)recordFromScreen {
 	if (!_ring.count || !_vfmt) return; // nothing in memory: recording starts with the next keyframe
-	double seen = _delay < 0.05 ? _ring.lastObject->pts : CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase));
+	double seen = _delay < 0.05 ? _ring.lastObject->pts : CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase)) + self.early;
 	seen = MIN(MAX(seen, _ring[0]->pts), _ring.lastObject->pts);
 	NSUInteger k = 0;
 	for (NSUInteger i = 1; i < _ring.count && _ring[i]->pts <= seen; i++)
@@ -288,6 +293,7 @@ static double clockNext(Clock *c, double arr, double step) {
 		self->_jerks = self->_frames = self->_lost = self->_late = self->_skipped = 0;
 		self->_maxGap = 0;
 		self->_all = (Totals){0};
+		self->_beats.n = 0;
 	});
 	self.lastVideo = 0;
 }
@@ -305,11 +311,17 @@ static double clockNext(Clock *c, double arr, double step) {
 	return [NSString stringWithFormat:@"%.2f%@", _ar.volume, _ar.muted ? @" muted" : @""];
 }
 
+// Sound needs at least 0.1 s or it breaks up. With a shorter delay it stays there, and the picture is shown that much earlier.
+// With no delay a frame is drawn as soon as it arrives, whatever its time.
+#define SOUND_DELAY 0.1
+- (double)early {
+	return _delay < 0.05 ? 0 : MAX(SOUND_DELAY - _delay, 0);
+}
+
 // Display clock. While playing, a new time takes effect only if it is set for a moment slightly ahead (atHostTime):
 // plain setRate:time:, even after a stop, kept the old delay.
-// With no delay a frame is drawn as soon as it arrives, but sound needs at least 0.1 s or it breaks up.
 - (void)syncClock:(BOOL)live {
-	double d = MAX(_delay, 0.1), now = CACurrentMediaTime() - _t0 - d;
+	double d = MAX(_delay, SOUND_DELAY), now = CACurrentMediaTime() - _t0 - d;
 	if (live)
 		[_sync setRate:1
 		          time:CMTimeMakeWithSeconds(now + 0.05, 90000)
@@ -322,6 +334,8 @@ static double clockNext(Clock *c, double arr, double step) {
 	_delay = delay;
 	dispatch_async(_q, ^{
 		if (self->_started) [self syncClock:YES];
+		for (int i = 0; i < self->_beats.n; i++) self->_beats.b[i].left = NAN; // they were shown with the old delay
+		self->_settled = CACurrentMediaTime() + 0.1;
 	});
 }
 
@@ -332,6 +346,7 @@ static double clockNext(Clock *c, double arr, double step) {
 	_bytes = 0;
 	_speedN = 0;
 	_vc = _ac = (Clock){0};
+	_due = -1;
 	_fps = self.startFps ?: FPS;
 	_fpsT = now;
 	_fpsN = 0;
@@ -342,7 +357,9 @@ static double clockNext(Clock *c, double arr, double step) {
 }
 
 - (void)pushVideo:(const uint8_t *)buf size:(size_t)size index:(int)idx {
-	double now = CACurrentMediaTime();
+	[self pushVideo:buf size:size index:idx at:CACurrentMediaTime()];
+}
+- (void)pushVideo:(const uint8_t *)buf size:(size_t)size index:(int)idx at:(double)now {
 	NSData *d = [NSData dataWithBytes:buf length:size];
 	dispatch_async(_q, ^{ [self video:d index:idx at:now]; });
 }
@@ -483,6 +500,9 @@ static double clockNext(Clock *c, double arr, double step) {
 		_fpsGap = 0;
 	}
 	_vpts = clockNext(&_vc, arr, step / _fps);
+	double due = _vpts - self.early;
+	// after a change to a shorter delay the next frames must not be shown before the ones that already wait
+	_due = due <= _due && _due - due < 0.1 ? _due + 0.001 : due;
 	_bytes += d.length;
 	_all.bytes += d.length;
 	_speedN++;
@@ -495,7 +515,7 @@ static double clockNext(Clock *c, double arr, double step) {
 		_bytes = 0;
 		_speedN = 0;
 	}
-	[self stats:now];
+	[self stats:now lost:step - 1];
 	if (!_vfmt) return;
 	if (_vr.status == AVQueuedSampleBufferRenderingStatusFailed || _vr.requiresFlushToResumeDecoding) {
 		LogLine(@"decoder reset: %@", _vr.error.localizedDescription ?: @"-");
@@ -516,7 +536,7 @@ static double clockNext(Clock *c, double arr, double step) {
 	CMBlockBufferReplaceDataBytes(out.bytes, bb, 0, out.length);
 	[self recordFrame:bb size:out.length key:key at:now];
 	[self ringFrame:out key:key at:now];
-	CMSampleTimingInfo ti = {CMTimeMakeWithSeconds(1 / _fps, 90000), CMTimeMakeWithSeconds(_vpts, 90000), kCMTimeInvalid};
+	CMSampleTimingInfo ti = {CMTimeMakeWithSeconds(1 / _fps, 90000), CMTimeMakeWithSeconds(_due, 90000), kCMTimeInvalid};
 	size_t sz = out.length;
 	CMSampleBufferRef sb = NULL;
 	if (!CMSampleBufferCreateReady(NULL, bb, _vfmt, 1, 1, &ti, 1, &sz, &sb)) {
@@ -655,16 +675,37 @@ static double clockNext(Clock *c, double arr, double step) {
 - (void)totals:(void (^)(Totals))done {
 	dispatch_async(_q, ^{
 		Totals t = self->_all;
+		t.began = t.frames ? self->_t0 : 0;
 		t.at = CACurrentMediaTime();
 		dispatch_async(dispatch_get_main_queue(), ^{ done(t); });
 	});
 }
 
-- (void)stats:(double)now {
-	double lead = _vpts - CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase));
+- (void)timing:(double)sec then:(void (^)(Timing))done {
+	dispatch_async(_q, ^{
+		double now = CACurrentMediaTime();
+		Timing t = timingSince(&self->_beats, now - sec);
+		t.idle = self->_all.frames ? now - self->_lastArr : NAN;
+		dispatch_async(dispatch_get_main_queue(), ^{ done(t); });
+	});
+}
+
+static NSString *ms(double sec) { return isnan(sec) ? @"-" : [NSString stringWithFormat:@"%.1f", sec * 1000]; }
+
+- (void)stats:(double)now lost:(int)lost {
+	double lead = _due - CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase)), t = CACurrentMediaTime();
+	if (_all.frames >= WARMUP)
+		addBeat(&_beats, (Beat){.at = now,
+		                        .gap = now - _lastArr,
+		                        .slip = now - _t0 - _vpts,
+		                        .wait = t - now,
+		                        .left = _delay < 0.05 || t < _settled ? NAN : lead,
+		                        .loss = self.packetLoss,
+		                        .lost = lost,
+		                        .late = lead < ON_TIME});
 	_frames++;
 	_all.frames++;
-	if (lead < 0.02) _late++, _all.late++;
+	if (lead < ON_TIME) _late++, _all.late++;
 	_minLead = MIN(_minLead, lead);
 	_maxGap = MAX(_maxGap, now - _lastArr);
 	if (now - _lastArr > 0.08) _jerks++;
@@ -674,7 +715,11 @@ static double clockNext(Clock *c, double arr, double step) {
 		LogLine(@"STAT %.0f fps, %.0f Mbit/s, longest pause %.0f ms, smallest margin %.0f ms, lost %d, late %d, skipped %d, resets %d, "
 		        @"sound %d, delay %.2f",
 		        _frames / (now - _statT), _speed, _maxGap * 1000, _minLead * 1000, _lost, _late, _skipped, _vc.shifts, _ac.shifts, _delay);
-		if (self.onNet) self.onNet((NetWin){_frames, _lost, _late, _jerks, _minLead, _maxGap, _delay, now - _t0});
+		Timing w = timingSince(&_beats, now - 5);
+		LogLine(@"TIME real delay %@ ms; 95%% of frames: %@ ms after the one before, %@ ms behind the stream, %@ ms in the queue, at least "
+		        @"%@ ms to spare; packets lost %.2f%%; needs a delay of %@ ms",
+		        ms(w.shown), ms(w.gap95), ms(w.slip95), ms(w.wait95), ms(w.left95), isnan(w.loss) ? 0 : w.loss * 100, ms(w.need));
+		if (self.onNet) self.onNet((NetWin){_frames, _lost, _late, _jerks, _minLead, _maxGap, _delay, now - _t0, w.need});
 		if (_sharpOn) LogLine(@"sharper picture: %.1f ms for a frame, %lu wait", _sharper.cost, _soon.count);
 		_statT = now;
 		_jerks = _frames = _lost = _late = _skipped = _vc.shifts = _ac.shifts = 0;

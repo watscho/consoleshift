@@ -70,6 +70,7 @@
 	if (!_locked) return;
 	_locked = NO;
 	self.keys.captured = NO;
+	LogLine(@"mouse freed, it sent up to %d reports a second", self.keys.reports);
 	if (_noLock) return;
 	CGAssociateMouseAndMouseCursorPosition(true);
 	[NSCursor unhide];

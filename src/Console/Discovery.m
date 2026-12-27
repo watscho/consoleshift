@@ -27,8 +27,32 @@ static int homeNets(Net *out, int max) {
 	return n;
 }
 
+static void field(const char *text, const char *name, char *out, size_t size) {
+	const char *v = strstr(text, name);
+	if (!v) return;
+	v += strlen(name);
+	strlcpy(out, v, MIN(size, strcspn(v, "\r\n") + 1));
+}
+
+// In somebody else's home another PS5 can answer, even at the address ours has at home. The number tells them apart; as long as it is not
+// known, the last address goes first.
+int weighAnswer(const char *text, const char *from, const char *known, const char *mine, Found *out) {
+	if (!strstr(text, "host-type:PS5")) return 0;
+	Found f = {.code = strncmp(text, "HTTP/1.1 ", 9) ? 0 : atoi(text + 9)};
+	strlcpy(f.ip, from, sizeof f.ip);
+	field(text, "running-app-name:", f.app, sizeof f.app);
+	field(text, "host-id:", f.id, sizeof f.id);
+	BOOL there = known && !strcmp(from, known), sure = mine && mine[0];
+	if (sure && (f.id[0] ? strcasecmp(f.id, mine) != 0 : !there)) {
+		out->other = YES;
+		return 0;
+	}
+	*out = f;
+	return sure || there || !known || !known[0] ? 2 : 1;
+}
+
 // The known address and a broadcast. Not every PS5 answers broadcasts, so with `sweep` neighbouring addresses are asked once too.
-BOOL findPS5(const char *known, BOOL sweep, Found *out) {
+BOOL findPS5(const char *known, const char *mine, BOOL sweep, Found *out) {
 	Net net[4];
 	int nets = homeNets(net, 4);
 	if (known && !strncmp(known, "127.", 4)) nets = 0; // test against a fake console: do not touch the real network
@@ -62,7 +86,8 @@ BOOL findPS5(const char *known, BOOL sweep, Found *out) {
 					if (h % 32 == 0) usleep(5000);
 				}
 		}
-		char buf[2048];
+		char buf[2048], ip[INET_ADDRSTRLEN];
+		BOOL maybe = NO;
 		for (double end = CACurrentMediaTime() + 0.3; !ok && CACurrentMediaTime() < end;) {
 			struct pollfd p[2] = {{s, POLLIN}, {b, POLLIN}};
 			if (poll(p, 2, 50) <= 0) continue;
@@ -74,15 +99,14 @@ BOOL findPS5(const char *known, BOOL sweep, Found *out) {
 				if (r <= 0) continue;
 				got = YES;
 				buf[r] = 0;
-				if (!strstr(buf, "host-type:PS5")) continue;
-				inet_ntop(AF_INET, &from.sin_addr, out->ip, sizeof out->ip);
-				out->code = strncmp(buf, "HTTP/1.1 ", 9) ? 0 : atoi(buf + 9);
-				char *app = strstr(buf, "running-app-name:");
-				if (app) strlcpy(out->app, app + 17, MIN(sizeof out->app, strcspn(app + 17, "\r\n") + 1));
-				ok = YES;
+				inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
+				int w = weighAnswer(buf, ip, known, mine, out);
+				maybe = maybe || w == 1;
+				ok = w == 2;
 			}
 			if (!got) usleep(20000);
 		}
+		ok = ok || maybe;
 	}
 	close(b);
 	close(s);

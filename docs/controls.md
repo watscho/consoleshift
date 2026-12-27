@@ -8,6 +8,7 @@
 | ⌘P | Mini window on top of other apps, and back |
 | ⌘E | Sharper picture |
 | ⌘I | Connection numbers in the corner of the picture |
+| ⇧⌘I | Connection details: the real delay, the network and the buffer |
 | ⌘S | Take a screenshot |
 | ⌘R | Start or stop recording |
 | ⇧⌘R | Save the last moment: 30 seconds, or as many as you choose |
@@ -36,6 +37,8 @@ game started by another account does not react to them.
 The controller plays while the ConsoleShift window is in front or the mini window is open. To give it back to the console, connect it to the PS5
 with a cable and press PS. Other controllers that macOS supports work too, without the DualSense effects.
 
+If the DualSense drops out while you play, turn it on again. Its trigger effects come back by themselves.
+
 If macOS keeps the PS button for itself, press ⇧⌘H.
 
 ## Delay while playing
@@ -44,10 +47,17 @@ The shorter the delay, the sooner the game answers and the better it plays. But 
 it needs a fast and steady network. If your delay is longer than 0.15 seconds when you start to play, a short line at the top offers
 0.15. It goes away by itself after 5 seconds.
 
-- Start with 0.15 seconds, the default. If the picture stutters, try 0.2 on the scale in the View menu. On a steady network try 0.1.
+- Start with 0.15 seconds, the default, which is also what **Balanced** and **Quality** use. **Speed** sets 0.05. If the picture stutters, try 0.2
+  on the scale in the View menu. On a steady network try 0.1.
+- **Auto**, in the list of delays, looks for the shortest one by itself, from 0.05 to 0.3 seconds. When several moments in a row were bad, it gets
+  longer at once. When the network is calm, it gets shorter by one frame every 30 seconds, so give it a few minutes. Each such
+  step holds the picture for about three frames. Choose a delay or touch the scale to switch Auto off.
+- 0.05, the shortest on the scale, is for a cable. Pauses in the network longer than that show as stutter, and the sound follows about
+  0.05 seconds after the picture.
 - Connect the PS5 to the router with a cable, and the Mac too if you can. With Wi-Fi, use the 5 GHz network and stay close to the router.
 
-The delay is the same for watching and playing. If the network gets worse, a line at the top offers a longer delay or a lower quality. While you
+The delay is the same for watching and playing. If the network gets worse, a line at the top offers a longer delay or a lower quality. With Auto
+it offers a longer delay only when 0.3 seconds are not enough. While you
 play, press ⌘↩ to accept it, or wait and it goes away. To switch these lines off, take the tick off **View → Connection Hints**.
 
 ## Keyboard and mouse
@@ -154,6 +164,8 @@ The keys become a new profile, so nothing your friend has is replaced. Both of y
 - Change the mouse speed while playing: ⌘= and ⌘-. It starts at 100% and goes up to 1000%. A trackpad may need more than a mouse.
 - If the game ignores small mouse movements, raise **Smallest move** in the same window, but only until the game reacts. At 100% every movement
   turns the camera at full speed, and exact aiming is impossible.
+- If the camera goes on a little after you stop the mouse, tick **Quicker mouse** in the same window. It is made for mice that send 500 or more
+  reports a second, as most gaming mice do. With a mouse of 125 reports nothing changes. If the camera shakes with it, take the tick off.
 - In the game raise the camera sensitivity and lower the stick dead zone, if it has these settings.
 
 For the PS5 this is an ordinary controller, so the camera turns no faster than with a stick and aiming is not as exact as on a computer.

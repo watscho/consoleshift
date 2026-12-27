@@ -16,7 +16,8 @@
 @property (copy) void (^onProfiles)(void); // another profile was chosen, or the list changed
 @property (nonatomic) BOOL captured;       // NO releases everything that was pressed
 @property (nonatomic) double speed, dead;  // mouse speed; the part of the stick's travel that the game ignores
-@property (nonatomic) BOOL invert;
+@property (nonatomic) BOOL invert, quick;  // quick: the stick follows a mouse with many reports a second sooner
+@property (readonly) int reports;          // the most the mouse sent in a second, 2000 at most
 
 @property (readonly) NSString *profile;             // id of the chosen one
 @property (readonly) NSArray<NSString *> *profiles; // ids: ready-made, then the user's own by name

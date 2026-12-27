@@ -40,8 +40,19 @@ Press **Connect**. If the PS5 is in rest mode, ConsoleShift turns it on first. I
 console, the PS5 may refuse: choose that account in the list, or switch on the PS5. To play and not only watch,
 choose the account that the game is running under.
 
-- **Quality:** start with 1080p. Choose HDR if your Mac's screen supports it, or 720p for weak Wi-Fi.
+- **Quality:** the first list sets picture, delay and Sharper Picture at once:
+
+  | | Picture | Delay | Sharper Picture | For |
+  |---|---|---|---|---|
+  | **Speed** | 1080p, 60 fps | 0.05 seconds | off | Playing with a cable |
+  | **Balanced** | 1080p, 60 fps | 0.15 seconds | off | Everything else, chosen at the start |
+  | **Quality** | 1080p, 60 fps, with HDR if the screen with the window can show it | 0.15 seconds | on | A large window |
+
+  Change anything by hand and the list says **Custom**. Your last own settings are kept, so you can try the others and come back. The same list is in
+  the Quality menu. While you watch, the menu says if the picture has to reconnect for a moment.
+- The two lists next to it set the picture alone: choose 720p for weak Wi-Fi.
 - **Delay:** 0.15 seconds suits both playing and watching. If the picture stutters, choose more: 1 second hides nearly all Wi-Fi glitches.
+  Or choose **Auto**, and ConsoleShift looks for the shortest delay your network allows, see [Delay while playing](controls.md#delay-while-playing).
   The scale next to the list sets any other delay from 0.05 to 3 seconds. It is also in the View menu as **Custom** and works while you watch.
 - **Sharper Picture** (⌘E, in the View menu): letters and edges look clearer when the window is larger than the PS5's 1080p. It is not 4K:
   details that the PS5 did not send cannot appear. It takes some work from the Mac's graphics processor, so on battery you may prefer it off.

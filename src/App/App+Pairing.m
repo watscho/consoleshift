@@ -242,7 +242,7 @@ static NSString *const kReadID =
 	_pairName = [self.nameField.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 	dispatch_async(self.ctl, ^{
 		Found f = {0};
-		BOOL ok = findPS5(ip.UTF8String, YES, &f);
+		BOOL ok = findPS5(ip.UTF8String, NULL, YES, &f);
 		dispatch_async(dispatch_get_main_queue(), ^{
 			if (!self.pairWin) return;
 			if (!ok) {
@@ -255,6 +255,7 @@ static NSString *const kReadID =
 			}
 			self.pairMsg.stringValue = @"PS5 found, connecting…";
 			self->_registHost = @(f.ip);
+			self->_registConsole = @(f.id);
 			ChiakiRegistInfo info = {.target = CHIAKI_TARGET_PS5_1,
 			                         .host = self->_registHost.UTF8String,
 			                         .broadcast = false,
@@ -282,6 +283,7 @@ static NSString *const kReadID =
 	}
 	NSMutableDictionary *k = [key mutableCopy];
 	k[@"account"] = _pairAcc;
+	k[@"console"] = _registConsole ?: @""; // also when it is empty: the number of an earlier PS5 must not stay
 	NSDictionary *acc = putAccount(self.accounts, k, _pairName);
 	BOOL ok = saveAccounts(self.accounts);
 	NSWindow *p = self.pairWin;

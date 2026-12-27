@@ -45,7 +45,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	// adding an account
 	ChiakiRegist _regist;
 	BOOL _registActive;
-	NSString *_registHost, *_pairName;
+	NSString *_registHost, *_registConsole, *_pairName;
 	NSData *_pairAcc;
 	int _webTick;
 	// watching
@@ -56,6 +56,8 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	BOOL _carGame;     // the same for a game with keys for driving: the log shows what the PS5 sends in a car, see -[Gamepad tell:]
 	double _usual;     // default delay
 	double _slid;      // where the delay scale was left
+	Needs _needs;      // what delay the network needed in this session
+	double _needAge;
 	// console status, turning on and rest mode
 	int _state; // 200 on, 620 rest mode, 0 not found
 	int _misses, _expect;
@@ -89,10 +91,20 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	double _hintOff, _hintEnd, _hintDelay;
 	Totals _sums[SUMS]; // the last seconds, one entry each
 	int _sumsN;
+	NSMutableArray<NSString *> *_lines; // of the connection report
+	NSTimer *_lineTimer;
+	Totals _lineWas; // at the last line
+	int _run;        // sessions in the report
+	NSLayoutConstraint *_numbersWide;
+	NSString *_format; // size and colours of the picture
+	int _tall;
+	BOOL _isHDR;
+	double _rtt; // there and back in seconds, measured by the library while connecting, 0: unknown
 	int _hintKind, _hintPic;
 	BOOL _hintMuted, _tipSeen;
 	// self-tests only
 	NSString *_testShot;
+	int _testHDR;              // 1: as if the screen can show HDR, -1: as if it cannot
 	NSArray<NSURL *> *_toOpen; // files that started the app
 	BOOL _noLock;              // do not capture the real cursor
 	BOOL _noPicker;            // do not open the share menu
@@ -108,10 +120,21 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 @interface App (Menu)
 - (void)buildMenu;
 - (void)toggleSharp:(id)x;
+- (void)useSharp:(BOOL)on;
 - (void)pickQuality:(NSMenuItem *)i;
 - (void)pickPopup:(NSPopUpButton *)b;
 - (void)set:(NSString *)k to:(long)v;
 - (void)syncQuality;
+@end
+
+// App+Presets.m: Speed, Balanced, Quality, Custom
+@interface App (Presets)
+- (void)fillPresets:(NSMenu *)m;
+- (BOOL)checkPreset:(NSMenuItem *)i;
+- (void)pickPreset:(NSMenuItem *)i;
+- (void)usePreset:(int)n;
+- (BOOL)canHDR;
+- (void)syncPreset;
 @end
 
 // App+Delay.m: how far the picture is behind the console
@@ -121,7 +144,12 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)slideDelay:(NSSlider *)s;
 - (void)syncDelay;
 - (void)pickDelay:(NSMenuItem *)i;
+- (BOOL)isDelay:(NSMenuItem *)i;
 - (void)useDelay:(NSNumber *)d;
+- (void)useAuto;
+- (BOOL)autoOn;
+- (void)keep:(double)d auto:(BOOL)on;
+- (void)noteNeed:(NetWin)w;
 - (void)applyDelay;
 @end
 
@@ -226,7 +254,17 @@ void closeVoice(void); // before gSession is gone
 @interface App (Numbers)
 - (void)buildNumbersIn:(NSView *)c;
 - (void)toggleNumbers:(id)x;
+- (void)toggleDetails:(id)x;
 - (void)countNumbers;
+- (NSAttributedString *)details:(Timing)w fps:(double)fps speed:(NSString *)speed lost:(int)lost late:(int)late;
+@end
+
+// App+Report.m: the numbers of every second for a CSV file
+@interface App (Report)
+- (void)keepLines:(BOOL)on;
+- (void)addLine:(Totals)t timing:(Timing)w;
+- (void)saveReport:(id)x;
+- (void)reportTo:(NSURL *)u;
 @end
 
 // App+Capture.m: screenshots, recording and saving the last moment
@@ -312,7 +350,8 @@ void closeVoice(void); // before gSession is gone
 - (void)view:(NSDictionary *)acc;
 - (void)finish:(NSString *)msg;
 - (BOOL)ours;
-- (BOOL)wake:(NSData *)key at:(const char *)ip;
+- (BOOL)wake:(NSData *)key at:(const char *)ip console:(const char *)mine;
+- (void)met:(Found)f with:(NSString *)uid;
 - (double)oneSession:(NSDictionary *)k;
 @end
 
@@ -323,6 +362,12 @@ void closeVoice(void); // before gSession is gone
 - (BOOL)selfTestWithHome;
 - (void)shot:(NSView *)v to:(NSString *)path;
 - (void)delaytest:(NSString *)file plan:(NSArray<NSString *> *)plan;
+- (void)timingtest:(NSString *)file;
+- (void)autotest:(NSString *)file out:(NSString *)png;
+- (void)mousetest;
+- (void)presettest:(NSString *)png;
+- (void)pacetest:(NSString *)file out:(NSString *)csv details:(BOOL)details;
+- (void)reporttest:(NSString *)file out:(NSString *)csv;
 - (void)miniReport:(const char *)when png:(NSString *)png;
 - (void)keytest:(NSString *)file out:(NSString *)png;
 - (void)padtest:(NSString *)file out:(NSString *)png;

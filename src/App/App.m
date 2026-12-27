@@ -91,7 +91,8 @@ App *gApp;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
-	[NSUserDefaults.standardUserDefaults registerDefaults:@{
+	NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+	[ud registerDefaults:@{
 		@"picture" : @(PIC_1080),
 		@"fps" : @60,
 		@"volume" : @1.0,
@@ -104,7 +105,6 @@ App *gApp;
 		@"padfx" : @YES,
 		@"carkeys" : @YES
 	}];
-	NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
 	if ([ud objectForKey:@"pic"]) { // setting from a version that had 4K first in the list
 		long old = [ud integerForKey:@"pic"];
 		[ud removeObjectForKey:@"pic"];
@@ -113,11 +113,14 @@ App *gApp;
 	[ud removeObjectForKey:@"rate"]; // the bitrate choice was removed
 	self.player = [Player new];
 	__weak App *me = self;
-	__block NSString *fmt = @"";
 	self.player.onFormat = ^(int w, int h, BOOL hdr) {
 		dispatch_async(dispatch_get_main_queue(), ^{
-			fmt = [NSString stringWithFormat:@"%d×%d%@", w, h, hdr ? @" HDR" : @""];
-			if (atomic_load(&gRunning)) me.win.title = [NSString stringWithFormat:@"ConsoleShift: %@, %@", me.watching, fmt];
+			App *a = me;
+			if (!a) return;
+			a->_format = [NSString stringWithFormat:@"%d×%d%@", w, h, hdr ? @" HDR" : @""];
+			a->_tall = h;
+			a->_isHDR = hdr;
+			if (atomic_load(&gRunning)) a.win.title = [NSString stringWithFormat:@"ConsoleShift: %@, %@", a.watching, a->_format];
 		});
 	};
 	self.pad = [Gamepad new];
@@ -153,8 +156,10 @@ App *gApp;
 	self.player.onNet = ^(NetWin w) { dispatch_async(dispatch_get_main_queue(), ^{ [me net:w]; }); };
 	self.player.onSpeed = ^(double mbit, double fps) {
 		dispatch_async(dispatch_get_main_queue(), ^{
-			if (!atomic_load(&gRunning)) return;
-			me.win.title = [NSString stringWithFormat:@"ConsoleShift: %@, %@, %.0f fps, %.0f Mbit/s", me.watching, fmt, fps, mbit];
+			App *a = me;
+			if (!a || !atomic_load(&gRunning)) return;
+			a.win.title = [NSString
+			    stringWithFormat:@"ConsoleShift: %@, %@, %.0f fps, %.0f Mbit/s", a.watching, a->_format ?: @"", fps, mbit];
 		});
 	};
 	_usual = self.player.delay;
