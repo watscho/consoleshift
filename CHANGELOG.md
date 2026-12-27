@@ -10,24 +10,22 @@
   can turn it up
 - If macOS moves its sound into a controller that was just plugged in, the game stays on the speakers or headphones it was on. To hear it from the
   controller, choose it in Sound → Output
-- All of this was tried only with a simulated controller so far
 
 ## 0.15.0
 
 - **Output** and **Input** in the Sound menu: the speakers or headphones for the game, and the microphone for the voice chat, only for ConsoleShift. If
-  the chosen ones are disconnected, those of macOS take over, and when they come back, ConsoleShift returns to them. This was tried with simulated
-  devices, not with real headphones yet
+  the chosen ones are disconnected, those of macOS take over, and when they come back, ConsoleShift returns to them
 - **Hold a Key to Talk…** in the same menu: when you play with the keyboard and mouse, you are heard only while the key is down. No key does this until
   you choose one. It is the same in all games, and files with keys never hold it. The microphone stays open between two presses, so that the first
   word is not lost, but only silence goes out. It closes when the game gives the mouse back, and after five minutes without a press
 - When the sound moves to other headphones or speakers, there is no long silence. macOS throws away what was waiting to be played, as much as the
-  delay, up to 3 seconds, and ConsoleShift now hands it over again. This too was measured with simulated devices
+  delay, up to 3 seconds, and ConsoleShift now hands it over again. This was measured with simulated devices
 - If the sound output of macOS fails, ConsoleShift opens a new one. Until now the sound could stay away until the app was started again
 
 ## 0.14.0
 
 - The mouse wheel and scrolling with two fingers can be put on any button, like a key: Scroll Up, Down, Left and Right. A notch is one press, and so
-  is a swipe. In Minecraft the wheel goes along the hotbar. Z and X no longer do, 1 and 2 stay. The wheel was tried only with simulated events
+  is a swipe. In Minecraft the wheel goes along the hotbar. Z and X no longer do, 1 and 2 stay
 - **While aiming** and **Up and down** in Keyboard and Mouse Settings: how quick the camera is while L2 is held, and in the vertical direction. Both
   start at 100%, so nothing changes until you touch them
 - **Press once to hold**, for any button: one press holds it, the next one lets it go. For example, aiming on a trackpad without keeping two fingers

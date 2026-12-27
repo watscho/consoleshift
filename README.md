@@ -14,8 +14,8 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
 - **Delay of your choice:** 0.15 seconds to start with, or anything from none to 3 seconds, which hides Wi-Fi glitches. **Auto** finds the
   shortest one your network allows.
 - **Speed, Balanced or Quality:** one choice sets the picture and the delay together. Your own settings are kept as Custom.
-- **Controller:** a DualSense connected to the Mac works with its sticks, touchpad, motion, vibration and adaptive triggers.
-  Other controllers that macOS supports work too, without the DualSense effects.
+- **Controller:** a DualSense connected to the Mac works with its sticks, touchpad, motion, vibration and adaptive triggers. With a USB cable
+  the vibration is felt the way the PS5 sends it. Other controllers that macOS supports work too, without the DualSense effects.
 - **Keyboard and mouse:** ready-made keys for GTA, Red Dead Redemption 2, Cyberpunk 2077, Elden Ring and other games. Change any of them
   on a drawing of the controller, make your own profile, or save one to a file for a friend. In GTA VI the keys change to driving by
   themselves when you get into a car.
@@ -83,7 +83,7 @@ not react to your keys and buttons. The full guide with pictures is in [Getting 
 
 | | |
 |---|---|
-| Controller | Connect a DualSense to the Mac by Bluetooth, then press Connect |
+| Controller | Connect a DualSense to the Mac by Bluetooth or with a USB cable, then press Connect |
 | Keyboard and mouse | Press **⌘K** while watching, and ⌘K again to stop |
 | Keys for your game | Choose it next to **Keyboard** on the first screen, or press ⌘1 to ⌘9 while playing |
 | Change the keys | Press **⌘,** then click a button on the drawing and press a key. **Set All Keys** goes through all of them |

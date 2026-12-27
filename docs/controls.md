@@ -41,8 +41,7 @@ If the DualSense drops out while you play, turn it on again. Its trigger effects
 
 **With a USB cable the vibration is finer.** The PS5 sends vibration as a kind of sound. Over a cable it goes to the two handles as it is. Over
 Bluetooth macOS only lets an app say how strong the motors are. Plug the cable in before or during a game, and pull it out when you like: the game goes
-on. The line under Controller → Vibration and Adaptive Triggers says whether the vibration goes over the cable. This is new in 0.16.0 and was tried
-only with a simulated controller.
+on. The line under Controller → Vibration and Adaptive Triggers says whether the vibration goes over the cable. This is new in 0.16.0.
 
 The sound of the game stays on your speakers or headphones. To hear it from the controller, choose it in **Sound → Output**.
 
@@ -201,8 +200,7 @@ The mouse wheel, or two fingers on the trackpad, are four more keys: **Scroll Up
 any button like a key. One notch of the wheel is one press, and so is one swipe. If you keep sliding, more presses follow, up to five a second. Up is
 away from you, whatever **Natural scrolling** is set to in macOS.
 
-Of the ready-made profiles only Minecraft uses scrolling. The wheel itself was tried only with simulated events, two fingers were measured on a
-trackpad.
+Of the ready-made profiles only Minecraft uses scrolling.
 
 ### Share your keys
 
@@ -283,5 +281,4 @@ open between two presses, with the orange dot of macOS, but only silence goes ou
 speakers. **System Setting** plays where macOS does.
 
 If the chosen headphones or the chosen microphone are disconnected, those of macOS take over. When yours are connected again, ConsoleShift goes back
-to them by itself. Each time the corner of the picture says where the sound goes now. This was tried with simulated devices, not with real
-headphones yet.
+to them by itself. Each time the corner of the picture says where the sound goes now.
