@@ -17,7 +17,7 @@ Timing timingSince(const Beats *s, double from) {
 	static const size_t D = sizeof(double);
 	double gap[BEATS], slip[BEATS], wait[BEATS], need[BEATS], left[BEATS], shown[BEATS], loss = 0;
 	int n = 0, m = 0; // m: frames that have a time to be shown at
-	Timing t = {0};
+	Timing t = {.way = NAN, .wayMax = NAN};
 	for (int i = 1; i <= s->n; i++) {
 		const Beat *b = &s->b[(s->next - i + BEATS) % BEATS];
 		if (b->at <= from) break;
@@ -51,6 +51,76 @@ Timing timingSince(const Beats *s, double from) {
 	t.loss = n < ENOUGH ? NAN : loss / n;
 	return t;
 }
+
+void addEcho(Echoes *s, double sent) {
+	s->e[s->next] = (Echo){sent, NAN};
+	s->next = (s->next + 1) % ECHOES;
+	s->n = MIN(s->n + 1, ECHOES);
+}
+
+void answered(Echoes *s, int back, double at) {
+	if (back < 0 || back >= s->n) return;
+	Echo *e = &s->e[(s->next - 1 - back + ECHOES) % ECHOES];
+	if (isnan(e->took)) e->took = at - e->sent;
+}
+
+#define SLOW 0.025 // a frame that much behind may already be late with the shortest delay
+#define GONE 0.3   // without an answer for this long it counts as lost
+
+// The question number i, the oldest is 0: when the way stood still because of it. A single lost one says nothing, some routers skip a few.
+static BOOL heldUp(const Echoes *s, int i, double now, double *begin, double *end) {
+	double took[3];
+	const Echo *e = NULL;
+	for (int k = 0; k < 3; k++) {
+		int j = i + k - 1;
+		const Echo *x = &s->e[(s->next - s->n + MIN(MAX(j, 0), s->n - 1) + ECHOES) % ECHOES];
+		took[k] = j < 0 || j >= s->n ? 0 : isnan(x->took) ? now - x->sent : x->took;
+		if (k == 1) e = x;
+	}
+	if (took[1] <= SLOW || (isnan(e->took) && took[0] <= SLOW && took[2] <= SLOW)) return NO;
+	*begin = e->sent;
+	*end = e->sent + (isnan(e->took) ? SLOW : e->took);
+	return YES;
+}
+
+// A frame waited for from its time in the stream, or from the frame before it, until it arrived. If the router did not answer for at least
+// half of that, both were held up on the way they share, the Mac's. AirDrop holds up the Wi-Fi for 0.08 s twice a second, so just being
+// near such a pause proves nothing.
+void addWay(Timing *t, const Beats *s, const Echoes *e, double from, double now) {
+	double took[ECHOES], begin[ECHOES], end[ECHOES];
+	int n = 0, held = 0, old = 0, good = 0;
+	for (int i = 0; i < e->n; i++) {
+		const Echo *x = &e->e[(e->next - e->n + i + ECHOES) % ECHOES];
+		BOOL in = x->sent > from - GONE && x->sent <= now - GONE; // so late that every one is either answered or lost
+		if (x->sent <= now - GONE) old++, good += !isnan(x->took);
+		if (in && isnan(x->took)) t->wayLost++;
+		if (in && !isnan(x->took)) took[n++] = x->took;
+		held += heldUp(e, i, now, &begin[held], &end[held]);
+	}
+	qsort(took, n, sizeof *took, order);
+	t->way = part(took, n, 0.5);
+	t->wayMax = part(took, n, 1);
+	if (old < 50 || good * 3 < old * 2) return; // a router that leaves out many answers says nothing about the frames
+	double first = e->e[(e->next - e->n + ECHOES) % ECHOES].sent;
+	for (int i = 1; i <= s->n; i++) {
+		const Beat *b = &s->b[(s->next - i + BEATS) % BEATS];
+		if (b->at <= from) break;
+		BOOL late = isnan(b->left) ? b->gap > 0.08 : b->late; // without a delay nothing is late, but a pause shows
+		double wait = MAX(b->gap, b->slip), a = b->at - wait, sum = 0;
+		if (!(b->lost || late) || a < first) continue;
+		for (int k = 0; k < held; k++) {
+			double x = MAX(begin[k], a), y = MIN(end[k], b->at);
+			if (y > x) sum += y - x, a = y; // they overlap, no moment counts twice
+		}
+		BOOL mac = sum * 2 >= wait;
+		if (b->lost) t->lostBy.all++, t->lostBy.mac += mac;
+		if (late && b->wait < wait) t->lateBy.all++, t->lateBy.mac += mac; // or the Mac itself was busy
+	}
+}
+
+Side sideOf(Blame b) { return !b.all ? SIDE_UNKNOWN : b.mac * 3 <= b.all ? SIDE_PS5 : b.mac * 3 >= b.all * 2 ? SIDE_MAC : SIDE_BOTH; }
+
+Side troubleIn(Timing t) { return sideOf((Blame){t.lostBy.all + t.lateBy.all, t.lostBy.mac + t.lateBy.mac}); }
 
 void addNeed(Needs *s, double need) {
 	if (!isnan(need)) s->need[s->seen++ % NEEDS] = need;

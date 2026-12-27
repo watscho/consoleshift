@@ -30,6 +30,9 @@ start() {
 
 start accounts   10 'saved 1, read back the same 1'  --listtest
 start connect    20 'connect done'                   --connecttest
+start losses     10 'losses ok'                      --losstest
+start log        10 'log ok'                         --logtest
+start side       20 'side ok'                        --sidetest
 start nickname   20 'window closed: searching 0'     --nicktest
 start mouse      10 'mouse ok'                       --mousetest
 start presets    20 'presets ok'                     --presettest "$OUT/presets.png"
@@ -52,6 +55,7 @@ start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h2
 start icon       90 'icon done'                      --icontest "$OUT/icon.png"
 start hint-loss  50 'shown: '                        --hinttest "$CLIPS/count.h265" loss yes "$OUT/hint-loss.png"
 start hint-late  50 'hidden, delay 1.0'              --hinttest "$CLIPS/count.h265" late yes "$OUT/hint-late.png"
+start hint-sides 20 'sides ok'                       --hinttest "$CLIPS/count.h265" sides - "$OUT/hint-sides.png"
 start hint-clean 50 'end: shown 0'                   --hinttest "$CLIPS/count.h265" clean - "$OUT/hint-clean.png"
 wait # the next two count every frame on screen, so each needs the computer for itself
 start delay      40 'delay ok'                       --delaytest "$CLIPS/count.h265" 0.15,0.05,0.15,0.05,0.15,0.05,0.15,0.05,0.1,0

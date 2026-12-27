@@ -3,21 +3,22 @@
 #include <chiaki/session.h>
 
 #define MOUSE_CODE 1000 // mouse codes: 1000 left button, 1001 right, 1002 middle and so on
-#define SPEED 1.0       // mouse speed to start with, shown as 100%
+#define SPEED 1.0       // speed of the mouse and of the trackpad to start with, shown as 100%
 #define SLOWEST 0.2
 #define FASTEST 10.0
 #define DEAD 0.12 // smallest move to start with; it can be 0 to 1
 
-// A profile is the keys and the mouse settings for one game. It has one or two layouts, for example On Foot and Driving.
+// A profile is the keys, the mouse and the trackpad settings for one game. It has one or two layouts, for example On Foot and Driving.
 // Ready-made profiles come from Games.m; the user can change them and add their own.
 @interface Keys : NSObject // main thread only
 @property (copy) void (^send)(ChiakiControllerState s);
-@property (copy) void (^onLayout)(void);   // the layout key was pressed
-@property (copy) void (^onProfiles)(void); // another profile was chosen, or the list changed
-@property (nonatomic) BOOL captured;       // NO releases everything that was pressed
-@property (nonatomic) double speed, dead;  // mouse speed; the part of the stick's travel that the game ignores
-@property (nonatomic) BOOL invert, quick;  // quick: the stick follows a mouse with many reports a second sooner
-@property (readonly) int reports;          // the most the mouse sent in a second, 2000 at most
+@property (copy) void (^onLayout)(void);            // the layout key was pressed
+@property (copy) void (^onProfiles)(void);          // another profile was chosen, or the list changed
+@property (nonatomic) BOOL captured;                // NO releases everything that was pressed
+@property (nonatomic) double speed, dead;           // mouse speed; the part of the stick's travel that the game ignores
+@property (nonatomic) double trackSpeed, trackDead; // the same for the trackpad
+@property (nonatomic) BOOL invert, quick;           // quick: the stick follows a mouse with many reports a second sooner
+@property (readonly) BOOL finger;                   // the trackpad was moved last, not the mouse
 
 @property (readonly) NSString *profile;             // id of the chosen one
 @property (readonly) NSArray<NSString *> *profiles; // ids: ready-made, then the user's own by name
@@ -48,5 +49,7 @@
 - (void)reset:(int)l;        // back to the ready-made keys
 - (BOOL)handle:(NSEvent *)e; // YES: the game took the event
 - (void)press:(int)code down:(BOOL)d;
-- (void)moveX:(double)dx y:(double)dy;
+- (void)moveX:(double)dx y:(double)dy finger:(BOOL)f;
+- (void)notice:(NSEvent *)e; // which of the two is used now, also outside the game
+- (int)reports:(BOOL)finger; // the most that one sent in a second, 2000 at most
 @end

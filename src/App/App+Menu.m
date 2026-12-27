@@ -173,6 +173,8 @@
 		i.state = _kb;
 		return _kb || [self canCapture];
 	}
+	if (i.action == @selector(mouseFaster:)) i.title = self.keys.finger ? @"Trackpad Faster" : @"Mouse Faster";
+	if (i.action == @selector(mouseSlower:)) i.title = self.keys.finger ? @"Trackpad Slower" : @"Mouse Slower";
 	if (i.action == @selector(toggleCarKeys:)) {
 		i.state = self.keys.tellsCar && [NSUserDefaults.standardUserDefaults boolForKey:@"carkeys"];
 		return self.keys.tellsCar;

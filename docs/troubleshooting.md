@@ -77,6 +77,8 @@ A number other than zero is orange. Screenshots and recordings stay clean, and t
 | Between frames | Usually 17 ms at 60 fps. The second number is the longest pause |
 | Jitter | How far frames come behind their time. If it is larger than the chosen delay, some are shown late: choose a longer one |
 | Lost packets | Small pieces lost on the way. A few do no harm, they are restored |
+| Mac to router | From the Mac to the router and back, and the longest time or the number of lost answers. A dash means that the router does not answer |
+| Trouble | On whose side frames got lost or held up, see below |
 | Round trip | From the Mac to the PS5 and back, measured once while connecting |
 | Needed here | The shortest delay that shows 99 of 100 frames in time on this network. It comes after about 45 seconds, and one or two long pauses in 40 seconds do not change it |
 | Real delay | From the moment a frame reaches the Mac until it is shown |
@@ -84,6 +86,16 @@ A number other than zero is orange. Screenshots and recordings stay clean, and t
 | In the queue | How long a frame waits for the Mac. More than a few ms means that the Mac is busy |
 
 For Between frames, Jitter, To spare and In the queue, 95 of 100 frames do as well as the number or better.
+
+**On whose side is the trouble?** The picture goes from the PS5 to the router and from there to the Mac. While you watch, ConsoleShift sends the router
+a small echo request 50 times a second. If frames get lost or late while the router answers quickly, the trouble is on the other side.
+
+- **On the PS5's side**: between the PS5 and the router, or in the PS5 itself. Connect the PS5 to the router with a cable.
+- **On the Mac's side**: between the Mac and the router. An access point the Mac's Wi-Fi comes from belongs to this side. Over Wi-Fi, turn AirDrop off in
+  Control Center while you play: it can stop the Mac's Wi-Fi for almost 0.1 seconds, twice a second. A cable to the Mac helps most.
+- **On both sides**: some of the frames here, some there.
+
+One lost frame proves little. Look at it for a few minutes, or save a connection report.
 
 **How do I compare a cable with Wi-Fi?** Play for five minutes each way, then choose View → Save Connection Report…. The file opens in Numbers or
 Excel and has one line for every second of the last hour of watching, until you quit ConsoleShift. It holds only numbers: no names, accounts,
@@ -102,6 +114,8 @@ addresses or dates. ConsoleShift does not send it anywhere.
 | `round_trip_ms` | Measured once while connecting |
 | `needed_ms` | The delay that would have shown 99 of 100 frames of this second in time |
 | `auto` | 1 when Auto chooses the delay |
+| `router_ms`, `router_max_ms`, `router_lost` | Mac to router: the usual time, the longest one, answers that never came |
+| `side` | `ps5`, `mac` or `both` if frames got lost or late in this second, see Trouble above |
 
 An empty place means that there was nothing to measure.
 
@@ -114,7 +128,7 @@ open -R "$TMPDIR/consoleshift.log"
 ```
 
 While you watch, a line with `TIME` comes every 5 seconds. For example, `real delay 150.2 ms` is the time from a frame's arrival at the Mac to the
-screen, and `40.0 ms behind the stream` means that a delay shorter than that shows some frames late.
+screen, and `40.0 ms behind the stream` means that a delay shorter than that shows some frames late. The line with `WAY` after it is about the router.
 
 It has no keys or account IDs, but it does have the address of your PS5 at home. Look through it before you publish it. Never attach
 `accounts.plist`: it opens your console.

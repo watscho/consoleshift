@@ -55,6 +55,8 @@ static const char *FIRST[] = {
     "r2 W, l2 S, ll A, lr D, r1 Space, l1 LeftClick RightClick, sq X, l3 E, r3 C MiddleClick, dl Q ←, dr H →, o R Backspace, "
     "x LeftShift Return, tr F"};
 
+#define FEEL @[ @"speed", @"dead", @"invert", @"quick", @"trackspeed", @"trackdead" ] // settings in a profile and in a file
+
 typedef NSMutableDictionary<NSString *, NSArray<NSNumber *> *> Map; // action id: one or two key codes, -1 if empty
 
 static const Game *game(NSString *id) {
@@ -70,7 +72,8 @@ static const Game *game(NSString *id) {
 	int _more[CODES];                                             // presses the game has not got yet
 	double _next[CODES];                                          // when the game may get the next change
 	int _gen[CODES];
-	Moves _moves;
+	Moves _moves[2]; // of the mouse, of the trackpad
+	int _reports[2];
 	dispatch_source_t _tick;
 	float _rx, _ry;
 }
@@ -351,6 +354,12 @@ static int at(Map *m, NSString *a, int i) {
 	};
 	_speed = MIN(MAX([own(@"speed", @"mouseSpeed") ?: @SPEED doubleValue], SLOWEST), FASTEST);
 	_dead = MIN(MAX([own(@"dead", @"mouseDead") ?: @DEAD doubleValue], 0), 1);
+	NSNumber * (^track)(NSString *, double) = ^(NSString *k, double mouse) { // up to version 0.13.0 the mouse and the trackpad had one
+		id v = self->_all[p][k];
+		return [v isKindOfClass:NSNumber.class] ? v : @(mouse);
+	};
+	_trackSpeed = MIN(MAX([track(@"trackspeed", _speed) doubleValue], SLOWEST), FASTEST);
+	_trackDead = MIN(MAX([track(@"trackdead", _dead) doubleValue], 0), 1);
 	_invert = [own(@"invert", @"mouseInvert") boolValue];
 	_quick = [_all[p][@"quick"] isKindOfClass:NSNumber.class] && [_all[p][@"quick"] boolValue];
 }
@@ -366,11 +375,25 @@ static int at(Map *m, NSString *a, int i) {
 }
 - (void)setSpeed:(double)v {
 	_speed = MIN(MAX(v, SLOWEST), FASTEST);
-	[self keep:@(_speed) as:@"speed"];
+	[self keepMoves];
 }
 - (void)setDead:(double)v {
 	_dead = MIN(MAX(v, 0), 1);
-	[self keep:@(_dead) as:@"dead"];
+	[self keepMoves];
+}
+- (void)setTrackSpeed:(double)v {
+	_trackSpeed = MIN(MAX(v, SLOWEST), FASTEST);
+	[self keepMoves];
+}
+- (void)setTrackDead:(double)v {
+	_trackDead = MIN(MAX(v, 0), 1);
+	[self keepMoves];
+}
+- (void)keepMoves { // always all four: a trackpad without its own takes after the mouse, see load:
+	if (!_all[_profile]) _all[_profile] = [NSMutableDictionary new];
+	[_all[_profile]
+	    addEntriesFromDictionary:@{@"speed" : @(_speed), @"dead" : @(_dead), @"trackspeed" : @(_trackSpeed), @"trackdead" : @(_trackDead)}];
+	[self save];
 }
 - (void)setInvert:(BOOL)v {
 	_invert = v;
@@ -432,7 +455,9 @@ static int at(Map *m, NSString *a, int i) {
 		@"speed" : @(_speed),
 		@"dead" : @(_dead),
 		@"invert" : @(_invert),
-		@"quick" : @(_quick)
+		@"quick" : @(_quick),
+		@"trackspeed" : @(_trackSpeed),
+		@"trackdead" : @(_trackDead)
 	} mutableCopy];
 	[self choose:p];
 }
@@ -467,7 +492,9 @@ static int at(Map *m, NSString *a, int i) {
 		@"speed" : @(_speed),
 		@"dead" : @(_dead),
 		@"invert" : @(_invert),
-		@"quick" : @(_quick)
+		@"quick" : @(_quick),
+		@"trackspeed" : @(_trackSpeed),
+		@"trackdead" : @(_trackDead)
 	};
 	return [NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:nil];
 }
@@ -509,13 +536,13 @@ static int at(Map *m, NSString *a, int i) {
 	if (name.length > 60) name = [name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:60].location];
 	name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
 	NSMutableDictionary *p = [@{@"name" : name.length ? name : @(g->name), @"game" : @(g->id), @"keys" : keys} mutableCopy];
-	for (NSString *k in @[ @"speed", @"dead", @"invert", @"quick" ])
+	for (NSString *k in FEEL)
 		if ([d[k] isKindOfClass:NSNumber.class]) p[k] = d[k];
 	return p;
 }
 - (BOOL)is:(NSDictionary *)a like:(NSDictionary *)b { // the name of the added one may have got a number
 	if (![a[@"name"] hasPrefix:b[@"name"]] || ![a[@"game"] isEqual:b[@"game"]]) return NO;
-	for (NSString *k in @[ @"speed", @"dead", @"invert", @"quick" ])
+	for (NSString *k in FEEL)
 		if (a[k] != b[k] && ![a[k] isEqual:b[k]]) return NO;
 	NSArray *x = [a[@"keys"] isKindOfClass:NSArray.class] ? a[@"keys"] : nil, *y = b[@"keys"];
 	if (x.count != y.count) return NO;
@@ -584,7 +611,7 @@ static int at(Map *m, NSString *a, int i) {
 		_more[i] = _next[i] = 0;
 		_gen[i]++;
 	}
-	_moves = (Moves){0};
+	_moves[0] = _moves[1] = (Moves){0};
 	_rx = _ry = 0;
 	if (!c && _tick) {
 		dispatch_source_cancel(_tick);
@@ -598,6 +625,7 @@ static int at(Map *m, NSString *a, int i) {
 		if (e.type == NSEventTypeFlagsChanged) self.captured = YES;
 		if (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp || e.type == NSEventTypeFlagsChanged) return NO;
 	}
+	[self notice:e];
 	switch (e.type) {
 		case NSEventTypeKeyDown:
 			if (!e.isARepeat) [self press:e.keyCode down:YES];
@@ -618,7 +646,7 @@ static int at(Map *m, NSString *a, int i) {
 		case NSEventTypeMouseMoved:
 		case NSEventTypeLeftMouseDragged:
 		case NSEventTypeRightMouseDragged:
-		case NSEventTypeOtherMouseDragged: [self moveX:e.deltaX y:e.deltaY]; return YES;
+		case NSEventTypeOtherMouseDragged: [self moveX:e.deltaX y:e.deltaY finger:_finger]; return YES;
 		case NSEventTypeScrollWheel: return YES;
 		default: return NO;
 	}
@@ -653,9 +681,18 @@ static int at(Map *m, NSString *a, int i) {
 		if (self->_gen[c] == g) [self step:c];
 	});
 }
-- (void)moveX:(double)dx y:(double)dy {
+// macOS marks what comes from a surface for fingers. A Magic Mouse has one too and may count as a trackpad.
+- (void)notice:(NSEvent *)e {
+	if (NSEventMaskFromType(e.type) & (NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged |
+	                                   NSEventMaskOtherMouseDragged | NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown))
+		_finger = e.subtype == NSEventSubtypeTouch;
+}
+- (int)reports:(BOOL)f {
+	return _reports[f];
+}
+- (void)moveX:(double)dx y:(double)dy finger:(BOOL)f {
 	if (!_captured) return;
-	addMove(&_moves, CACurrentMediaTime(), dx, dy);
+	addMove(&_moves[f], CACurrentMediaTime(), dx, dy);
 	if (_tick) return;
 	_tick = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
 	dispatch_source_set_timer(_tick, DISPATCH_TIME_NOW, 8 * NSEC_PER_MSEC, 0);
@@ -665,13 +702,21 @@ static int at(Map *m, NSString *a, int i) {
 }
 // A mouse reports distance, a stick means speed. The faster the movement, the further the stick; when it stops, the stick is centred.
 - (void)look {
-	double x, y;
-	speedOf(&_moves, CACurrentMediaTime(), WINDOW, _quick, &x, &y);
-	_reports = MAX(_reports, (int)(_moves.n / WINDOW));
-	double len = hypot(x, y), v = len * _speed / FULL, m = v > 0.002 ? _dead + (1 - _dead) * MIN(v, 1) : 0;
-	_rx = m ? x / len * m : 0;
-	_ry = m ? y / len * m * (_invert ? -1 : 1) : 0;
-	if (!_moves.n && _tick) {
+	double now = CACurrentMediaTime(), sx = 0, sy = 0;
+	for (int f = 0; f < 2; f++) { // each by its own settings, and a finger left on the trackpad does not disturb the mouse
+		double x, y, dead = f ? _trackDead : _dead;
+		speedOf(&_moves[f], now, WINDOW, _quick && !f, &x, &y); // a trackpad sends 125 reports a second, too few for the quicker way
+		_reports[f] = MAX(_reports[f], (int)(_moves[f].n / WINDOW));
+		double len = hypot(x, y), v = len * (f ? _trackSpeed : _speed) / FULL;
+		if (v <= 0.002) continue;
+		double m = dead + (1 - dead) * MIN(v, 1);
+		sx += x / len * m;
+		sy += y / len * m;
+	}
+	double over = MAX(hypot(sx, sy), 1);
+	_rx = sx / over;
+	_ry = sy / over * (_invert ? -1 : 1);
+	if (!_moves[0].n && !_moves[1].n && _tick) {
 		dispatch_source_cancel(_tick);
 		_tick = nil;
 	}

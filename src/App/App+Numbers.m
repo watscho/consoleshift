@@ -141,6 +141,13 @@ static NSString *ms(double sec) {
 	put(@"Between frames", [NSString stringWithFormat:@"%@, longest %@", ms(w.gap95), longest], NO);
 	put(@"Jitter", ms(w.slip95), NO);
 	put(@"Lost packets", isnan(w.loss) ? @"–" : [NSString stringWithFormat:@"%.1f%%", w.loss * 100], NO);
+	put(@"Mac to router",
+	    isnan(w.way) ? @"–"
+	    : w.wayLost  ? [NSString stringWithFormat:@"%@, %d lost", ms(w.way), w.wayLost]
+	                 : [NSString stringWithFormat:@"%@, longest %@", ms(w.way), ms(w.wayMax)],
+	    NO);
+	Side side = troubleIn(w);
+	put(@"Trouble", @[ @"–", @"on the PS5's side", @"on the Mac's side", @"on both sides" ][side], side != SIDE_UNKNOWN);
 	put(@"Round trip", _rtt > 0 ? [ms(_rtt) stringByAppendingString:@" at the start"] : @"–", NO);
 	group(@"Buffer");
 	put(@"Chosen delay", delay < 0.05 ? @"none" : [self autoOn] ? [ms(delay) stringByAppendingString:@", Auto"] : ms(delay), NO);

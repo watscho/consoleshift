@@ -36,6 +36,7 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Delay choices, Auto | `src/App/App+Delay.m`, the rule: `autoDelay` in `src/Video/Timing.m` |
 | Connection hints | `src/App/App+Hints.m` |
 | Connection numbers in the corner, the panel with the details | `src/App/App+Numbers.m` |
+| On whose side the trouble is, PS5 or Mac | `src/Console/Router.m`, the rule: `addWay` in `src/Video/Timing.m`, the words: `cure:` in `src/App/App+Hints.m` |
 | Connection report, a CSV file | `src/App/App+Report.m` |
 | Counters: real delay, gaps between frames, lost packets | `src/Video/Timing.m`, `stats:lost:` in `src/Video/Player.m` |
 | Screenshots, recording, the last moment | `src/App/App+Capture.m`, `src/Video/Recorder.m`, the ring in `src/Video/Player.m` |
@@ -47,6 +48,8 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Controller, vibration, triggers | `src/Input/Gamepad.m`, `src/App/App+Controller.m` |
 | Keyboard and mouse | `src/Input/Keys.m`, `src/App/App+Keyboard.m` |
 | How mouse movement becomes speed, Quicker mouse | `src/Input/Moves.m` |
+| Mouse or trackpad: which one it is, their own speeds | `notice:` and `look` in `src/Input/Keys.m` |
+| What macOS has set for the trackpad | `src/Input/Trackpad.m` |
 | Driving keys in a car | `carSign` and `weigh` in `src/Input/Gamepad.m`, `car:` in `src/App/App+Keyboard.m` |
 | Typing on the PS5 | `src/App/App+Typing.m` |
 | Microphone, voice chat | `src/Input/Mic.m`, `src/App/App+Mic.m` |
@@ -63,7 +66,7 @@ source file under `src/` is picked up by the Makefile by itself. Read `docs/arch
 ## Rules that must not break
 
 1. **Secrets.** Never log, print, commit or send `regist_key`, `rp_key`, account IDs or tokens. The library's debug log level stays off because it
-   prints keys. Keys live only in `accounts.plist`, permissions 0600.
+   prints keys, and `chiakiLog` leaves out what it prints byte by byte. Keys live only in `accounts.plist`, permissions 0600.
 2. **Never read, change or copy the user's real accounts and settings**, `~/Library/Application Support/local.ps5-view` and the settings domain
    `local.ps5-view`. Tests go through `tests/isolated.sh`. `CFFIXED_USER_HOME` alone is not enough: it moves files but not settings, which follow
    the bundle id.
@@ -103,6 +106,7 @@ decides itself).
 - macOS draws no frames in a covered window, so tests that count frames keep theirs on top. With the screen locked or off they fail.
 - With a VPN on the Mac that looks at every connection, a UDP packet is lost if its socket is closed at once, see
   `wakePS5`, and a UDP socket that calls `connect` without `bind` first is cut off with "Broken pipe". The `connect` test watches for the second.
+- A socket for echo requests also gets the answers to every other program's, so `Router` compares the id and the address.
 - Which preset is on is not saved, `presetNow` sees it from the settings. `custom` holds the user's last own ones.
 - `delay` is always the delay in use. Only when `auto` is on may the app change it by itself.
 - What the user types for the PS5 may be a password. Never log it, only that the PS5 asked.
@@ -112,6 +116,9 @@ decides itself).
 - The cursor is captured with `CGAssociateMouseAndMouseCursorPosition`. Every way out of the game has to call `freeMouse`, or the user is left without
   a cursor.
 - A synthetic mouse event has button number 0, so `+[Keys mouse:]` goes by the event type.
+- Events of a built-in trackpad have the subtype `NSEventSubtypeTouch`, moves and clicks alike, and come 125 times a second. Checked on a real one.
+  A Magic Mouse and an ordinary mouse were not checked.
+- `+[NSEvent eventWithCGEvent:]` keeps the event it was given: changing that one later changes both. Tests copy it first.
 - Timers do not fire while a block runs on the main queue. Long self-tests run on their own thread or from an `NSTimer`.
 
 ## Style

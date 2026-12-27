@@ -153,6 +153,8 @@ App *gApp;
 	                                              NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp | NSEventMaskOtherMouseDragged |
 	                                              NSEventMaskScrollWheel
 	                                      handler:^NSEvent *(NSEvent *e) { return [me keysEvent:e]; }];
+	self.router = [Router new];
+	self.player.readWay = ^(Echoes *e) { [me.router read:e]; };
 	self.player.onNet = ^(NetWin w) { dispatch_async(dispatch_get_main_queue(), ^{ [me net:w]; }); };
 	self.player.onSpeed = ^(double mbit, double fps) {
 		dispatch_async(dispatch_get_main_queue(), ^{

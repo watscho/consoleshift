@@ -117,6 +117,7 @@ saved exactly as they arrived, so the app needs little processor time. The detai
 - The keys that open your PS5 are stored only on your Mac, readable only by you: `~/Library/Application Support/local.ps5-view/accounts.plist`.
 - The only request to the internet is the ID lookup: **Find by Nickname** opens psntools.com in the background and sends it the nickname
   you typed. You can skip it and [enter the ID by hand](docs/getting-started.md#find-the-account-id-yourself).
+- While you watch, the Mac also sends small echo requests to your router, to see on whose side a bad connection is. They stay in your home.
 - There are no analytics and no update checks.
 
 ## Documentation

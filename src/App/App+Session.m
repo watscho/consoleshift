@@ -294,6 +294,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 			if (!met && atomic_load(&gConnected)) {
 				met = YES;
 				[self met:f with:k[@"uid"]];
+				[self.router watch:@(f.ip)];
 				uint64_t us = gSession.rtt_us;
 				double rtt = us == 1000 ? 0 : us / 1e6; // exactly 1000 is what the library puts there when it could not measure
 				dispatch_async(dispatch_get_main_queue(), ^{ self->_rtt = rtt; });
@@ -323,12 +324,13 @@ NSString *refusal(uint32_t r, NSString *name) {
 				asked = YES;
 				if (stalled) {
 					LogLine(@"no picture, reconnecting");
-					if (lv) dispatch_async(dispatch_get_main_queue(), ^{ [self noteLost:YES late:NO need:0]; });
+					if (lv) dispatch_async(dispatch_get_main_queue(), ^{ [self noteLost:YES late:NO need:0 by:(Blame){0}]; });
 				}
 				chiaki_session_stop(&gSession);
 			}
 		}
 		[self.pad endSession];
+		[self.router stop];
 		atomic_store(&gLive, false);
 		chiaki_session_join(&gSession);
 	}

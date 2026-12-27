@@ -40,7 +40,7 @@ make verify
 
 ### Our changes to chiaki-ng
 
-Four files differ. The exact differences are in `third_party/patches/`.
+Five files differ. The exact differences are in `third_party/patches/`.
 
 1. `lib/src/takion.c`, since 2026-12-25. The socket's receive buffer is 4 MB instead of 100 KB. With a heavy stream, packets were lost on the Mac
    itself because the old buffer overflowed:
@@ -51,6 +51,9 @@ Four files differ. The exact differences are in `third_party/patches/`.
 3. `lib/src/takion.c` and `lib/src/regist.c`, since 2026-12-26. The sockets for the stream and for linking an account take a port before they
    connect. Without one, a VPN on the Mac that looks at every connection cut them off:
    [`0003-port-before-connecting.patch`](third_party/patches/0003-port-before-connecting.patch).
+4. `lib/src/packetstats.c`, since 2026-12-27. The count of lost sound packets was wrong at the start, about every eleven minutes, when their
+   16-bit numbers begin again, and after a packet that came twice. The PS5 was told about heavy losses that never happened:
+   [`0004-lost-sound-packets-counted-right.patch`](third_party/patches/0004-lost-sound-packets-counted-right.patch).
 
 ### Left out of chiaki-ng
 

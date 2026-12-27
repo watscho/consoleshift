@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.1
+
+- When frames get lost or come late, ConsoleShift says on which side of the router the trouble is: the PS5's or the Mac's. The line at the top names
+  the side and what helps there. Connection Details (⇧⌘I) has two new rows, Mac to router and Trouble, and the connection report four new columns at the
+  end. For this the Mac sends your router a small echo request 50 times a second while you watch, and nothing leaves your home. If the router
+  does not answer such requests, everything stays as it was
+- The share of lost packets no longer jumps up when nothing was lost. It happened at the start of a connection and about every eleven minutes, and the
+  PS5 was told about these losses too
+- The mouse and the trackpad have their own speed and smallest move, and ConsoleShift sees by itself which one you use. ⌘= and ⌘- change the one you
+  moved last. Both start at 100%, and a speed you had set before goes to both. Keyboard and Mouse Settings says what a tap and a click with two
+  fingers do in the game, as set in macOS, and opens the trackpad settings of macOS
+- The log no longer holds messages of the connection printed byte by byte. They were about a quarter of it
+
 ## 0.13.0
 
 - **Speed**, **Balanced** and **Quality**: one choice for picture, frame rate, delay and Sharper Picture, on the first screen and in the Quality menu.

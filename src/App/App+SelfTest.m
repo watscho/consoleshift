@@ -3,10 +3,12 @@
 #import "AppInternal.h"
 #import "Moves.h"
 #import "Games.h"
+#import "Trackpad.h"
 #import <GameController/GameController.h>
 #import <AVFoundation/AVFoundation.h>
 #include <arpa/inet.h>
 #include <chiaki/gkcrypt.h>
+#include <chiaki/packetstats.h>
 #include <chiaki/regist.h>
 #include <chiaki/takion.h>
 #include <dlfcn.h>
@@ -137,11 +139,195 @@ static void connectTest(void) {
 	printf("connect done\n");
 }
 
+static BOOL gBad;
+static void check(BOOL good, NSString *what) {
+	gBad |= !good;
+	printf("%s %s\n", good ? "ok  " : "FAIL", what.UTF8String);
+}
+
+// What the library tells the PS5 about lost sound packets, 100 a second and counted every 0.2 s, and the whole way through their 16 bits
+static void lossTest(void) {
+	ChiakiPacketStats s;
+	uint64_t got, lost, false1 = 0, all = 0;
+	chiaki_packet_stats_init(&s);
+	for (int i = 0; i < 90000; i++) { // 15 minutes, nothing is lost
+		chiaki_packet_stats_push_seq(&s, (ChiakiSeqNum16)i);
+		if (i % 20 != 19) continue;
+		chiaki_packet_stats_get(&s, true, &got, &lost);
+		false1 += lost;
+		all += got;
+	}
+	check(!false1 && all == 90000, [NSString stringWithFormat:@"15 minutes without a loss: %llu of %llu reported lost", false1, all]);
+	uint64_t twice = 0, real = 0;
+	for (int i = 90000; i < 180000; i++) { // now every hundredth one comes twice and every fiftieth never
+		if (i % 50 != 7) chiaki_packet_stats_push_seq(&s, (ChiakiSeqNum16)i);
+		if (i % 100 == 31) chiaki_packet_stats_push_seq(&s, (ChiakiSeqNum16)i), twice++;
+		if (i % 20 != 19) continue;
+		chiaki_packet_stats_get(&s, true, &got, &lost);
+		real += lost;
+	}
+	check(real > 800 && real <= 1800, [NSString stringWithFormat:@"1800 lost and %llu came twice: %llu reported lost", twice, real]);
+	chiaki_packet_stats_fini(&s);
+	if (!gBad) printf("losses ok\n");
+}
+
+// Answers of a router over the last 20 seconds, each after `took`; NAN: it does not answer
+static void fillEchoes(Echoes *e, double took) {
+	double now = CACurrentMediaTime();
+	*e = (Echoes){0};
+	for (int i = 1000; i > 0; i--) {
+		addEcho(e, now - i * ECHO_EVERY);
+		if (i * ECHO_EVERY > took) answered(e, 0, now - i * ECHO_EVERY + took);
+	}
+}
+
+// Whose side the trouble is on: 10 made-up seconds, then the real thing with this Mac in place of the router
+static void sideTest(void) {
+	static Echoes e;
+	static Beats b;
+	__block double pause = 0;               // the Mac's way stands still that long, twice a second like with AirDrop
+	double (^held)(double) = ^(double at) { // when something sent at that moment gets through
+		double in = fmod(at, 0.524);
+		return in < pause ? at - in + pause : at;
+	};
+	Timing (^run)(int, double, int) = ^(int skip, double ps5,
+	                                    int gone) { // every question unanswered that is a multiple of `skip`; the PS5's
+		e = (Echoes){0};                            // frames held up for `ps5` once a second; frames lost once a second
+		b = (Beats){0};
+		for (int i = 0; i < 550; i++) {
+			double at = 100 + i * ECHO_EVERY;
+			addEcho(&e, at);
+			if (!skip || i % skip) answered(&e, 0, held(at) + .003);
+		}
+		double was = 101, sent = 0;
+		for (int i = 0, lost = 0; i < 600; i++) {
+			double due = 101 + i / 60.0, in = fmod(due + .77, 1);
+			sent = MAX(sent, in < ps5 ? due - in + ps5 : due);
+			if (i % 60 >= 60 - gone) {
+				lost++;
+				continue;
+			}
+			double at = held(sent), slip = at - due;
+			addBeat(&b,
+			        (Beat){.at = at, .gap = at - was, .slip = slip, .wait = .002, .left = .05 - slip, .lost = lost, .late = slip > .03});
+			was = at;
+			lost = 0;
+		}
+		Timing t = timingSince(&b, 101);
+		addWay(&t, &b, &e, 101, 111);
+		return t;
+	};
+	NSString * (^say)(NSString *, Timing) = ^(NSString *what, Timing t) {
+		return [NSString stringWithFormat:@"%@: lost %d, Mac's %d; late %d, Mac's %d; router %.1f, longest %.1f ms, %d lost", what,
+		                                  t.lostBy.all, t.lostBy.mac, t.lateBy.all, t.lateBy.mac, t.way * 1000, t.wayMax * 1000, t.wayLost];
+	};
+	Timing t = run(0, 0, 0);
+	check(troubleIn(t) == SIDE_UNKNOWN && fabs(t.way - .003) < 1e-6 && fabs(t.wayMax - .003) < 1e-6 && !t.wayLost,
+	      say(@"a calm network", t));
+	t = run(0, 0, 6);
+	check(t.lostBy.all == 9 && troubleIn(t) == SIDE_PS5, say(@"lost on the PS5's side", t));
+	t = run(0, .09, 0);
+	check(t.lateBy.all > 20 && troubleIn(t) == SIDE_PS5, say(@"held up on the PS5's side", t));
+	pause = .075;
+	t = run(0, 0, 0);
+	check(t.lateBy.all > 40 && troubleIn(t) == SIDE_MAC && t.wayMax > .06 && t.wayMax < .08, say(@"held up on the Mac's side", t));
+	t = run(0, 0, 6);
+	check(sideOf(t.lostBy) == SIDE_PS5 && sideOf(t.lateBy) == SIDE_MAC, say(@"lost there and held up here", t));
+	pause = .524; // nothing gets through any more
+	t = run(0, 0, 0);
+	check(t.lateBy.all > 100 && troubleIn(t) == SIDE_MAC, say(@"the Mac's way is always slow", t));
+	pause = 0;
+	t = run(5, 0, 6);
+	check(troubleIn(t) == SIDE_PS5 && t.wayLost > 80, say(@"a router that leaves out every fifth answer", t));
+	t = run(2, 0, 6);
+	check(troubleIn(t) == SIDE_UNKNOWN && t.wayLost > 200, say(@"every second one: it says nothing", t));
+	t = run(1, 0, 6);
+	check(troubleIn(t) == SIDE_UNKNOWN && isnan(t.way) && isnan(t.wayMax), say(@"a router that never answers", t));
+	for (int i = 0; i < 550; i++) // the way breaks off for 0.2 s right before every loss
+		if (fmod(e.e[i].sent - 101 + .1, 1) > .2) e.e[i].took = .003;
+	t = timingSince(&b, 101);
+	addWay(&t, &b, &e, 101, 111);
+	check(troubleIn(t) == SIDE_MAC && t.wayLost > 80, say(@"lost on the Mac's side", t));
+	check(sideOf((Blame){3, 1}) == SIDE_PS5 && sideOf((Blame){5, 2}) == SIDE_BOTH && sideOf((Blame){3, 2}) == SIDE_MAC,
+	      @"a third and two thirds");
+
+	char way[64];
+	BOOL wifi;
+	check(!findRouter("127.0.0.1", way, sizeof way, &wifi) && !findRouter("nobody", way, sizeof way, &wifi),
+	      @"no router for this Mac itself");
+	Router *r = [Router new], *other = [Router new]; // each has to know its own answers
+	[r ask:@"127.0.0.1"];
+	[other ask:@"127.0.0.1"];
+	usleep(2500000);
+	[r read:&e];
+	b = (Beats){0};
+	double now = CACurrentMediaTime();
+	t = timingSince(&b, now - 2);
+	addWay(&t, &b, &e, now - 2, now);
+	check(e.n > 60 && e.n < 140 && !t.wayLost && t.way < .01, say([NSString stringWithFormat:@"%d real questions", e.n], t));
+	[r stop];
+	usleep(100000);
+	[r read:&e];
+	int n = e.n;
+	usleep(200000);
+	[r read:&e];
+	check(e.n == n, @"nothing is asked after the end");
+	[r watch:@"127.0.0.1"];
+	[r read:&e];
+	check(!e.n, @"a new session begins with nothing");
+	[other stop];
+	if (!gBad) printf("side ok\n");
+}
+
+// What the library prints byte by byte stays out of the log, everything else gets in: --logtest
+static void logTest(void) {
+	FILE *was = gLog;
+	char *text = NULL;
+	size_t size = 0;
+	gLog = open_memstream(&text, &size);
+	uint8_t buf[300];
+	for (int i = 0; i < 300; i++) buf[i] = "Secret 42"[i % 9];
+	int sizes[] = {1, 15, 16, 17, 300};
+	for (int i = 0; i < 5; i++) chiaki_log_hexdump(&gCLog, CHIAKI_LOG_WARNING, buf, sizes[i]);
+	for (int i = 0; i < 256; i++) buf[i] = i;
+	chiaki_log_hexdump(&gCLog, CHIAKI_LOG_INFO, buf, 256);
+	CHIAKI_LOGI(&gCLog, "CTRL RECEIVED");
+	fflush(gLog);
+	size_t dumps = size;
+	const char *keep[] = {"Ctrl connected", "offset 12 is not a dump", "",
+	                      "     0 this line is as long as one of a dump and has to stay in the log",
+	                      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456"};
+	for (int i = 0; i < 5; i++) CHIAKI_LOGW(&gCLog, "%s", keep[i]);
+	CHIAKI_LOGE(&gCLog, "Reported Application Reason: 0x80108b10 (in use)");
+	fclose(gLog);
+	gLog = was;
+	NSString *s = @(text ?: "");
+	free(text);
+	int kept = 0;
+	for (int i = 0; i < 5; i++) kept += [s containsString:[NSString stringWithFormat:@"[W] %s\n", keep[i]]];
+	check(!dumps, [NSString stringWithFormat:@"dumps of 1 to 300 bytes leave %zu bytes in the log", dumps]);
+	check(kept == 5, [NSString stringWithFormat:@"%d of 5 other lines are in it, also those that look alike", kept]);
+	check([s containsString:@"[E] Reported"] && atomic_load(&gAppReason) == 0x80108b10, @"the refusal code is still picked out");
+	if (!gBad) printf("log ok\n");
+}
+
 // Accounts without a window: --acc <id>, --listtest
 int selfTestCommand(int argc, const char **argv) {
 	if (argc == 2 && !strcmp(argv[1], "--connecttest")) {
 		connectTest();
 		return 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "--losstest")) {
+		lossTest();
+		return gBad;
+	}
+	if (argc == 2 && !strcmp(argv[1], "--logtest")) {
+		logTest();
+		return gBad;
+	}
+	if (argc == 2 && !strcmp(argv[1], "--sidetest")) {
+		sideTest();
+		return gBad;
 	}
 	if (argc == 3 && !strcmp(argv[1], "--acc")) {
 		uint8_t a[8] = {0};
@@ -1098,7 +1284,7 @@ static Follow follow(double rate, double speed, double window, BOOL quick) {
 		return (BOOL)(fabs(self.player.delay - sec) < .0006 && [self.delay.titleOfSelectedItem isEqual:name] && [ticked() isEqual:name] &&
 		              fabs([u doubleForKey:@"delay"] - sec) < .0006 && [u boolForKey:@"auto"] == [name isEqual:@"Auto"]);
 	};
-	Timing none = {.gap95 = NAN, .gapMax = NAN, .slip95 = NAN, .wait95 = NAN, .left95 = NAN, .shown = NAN, .loss = NAN};
+	Timing none = {.gap95 = NAN, .gapMax = NAN, .slip95 = NAN, .wait95 = NAN, .left95 = NAN, .shown = NAN, .loss = NAN, .way = NAN};
 	NSString * (^row)(NSString *) = ^(NSString *name) {
 		for (NSString *l in [[self details:none fps:0 speed:@"" lost:0 late:0].string componentsSeparatedByString:@"\n"])
 			if ([l hasPrefix:[name stringByAppendingString:@"\t"]]) return [l substringFromIndex:name.length + 1];
@@ -1566,6 +1752,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	[self.player reset];
 	[self.player setHEVC:YES hdr:NO];
 	self.player.delay = 0.15;
+	self.player.readWay = ^(Echoes *e) { fillEchoes(e, .003); };
 	[self keepLines:YES];
 	[NSThread detachNewThreadWithBlock:^{
 		play(330);
@@ -1603,12 +1790,12 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 			NSUInteger c = [names indexOfObject:name];
 			return c < x.count ? x[c] : @"?";
 		};
-		BOOL plain = YES, wide = YES, grows = YES;
+		BOOL plain = YES, wide = YES, grows = YES, sides = YES;
 		int lost = 0, stops = 0, starts = 0, steady = 0, one = 0, two = 0;
 		double frames = 0, was = 0, longest = 0, loss = 0;
 		for (NSUInteger i = 0; i < l.count; i++) {
-			// digits and the three words, whatever the app knows
-			plain &= [l[i] rangeOfString:@"^1,[12],[0-9]+,(start|steady|paused)(,(-?[0-9]+([.][0-9]+)?)?)+$"
+			// digits and the words, whatever the app knows
+			plain &= [l[i] rangeOfString:@"^1,[12],[0-9]+,(start|steady|paused)(,(-?[0-9]+([.][0-9]+)?)?)+,(ps5|mac|both)?$"
 			                     options:NSRegularExpressionSearch]
 			             .length == l[i].length;
 			wide &= [l[i] componentsSeparatedByString:@","].count == names.count;
@@ -1619,6 +1806,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 			one += at(i, @"run").intValue == 1;
 			two += at(i, @"run").intValue == 2;
 			lost += at(i, @"lost").intValue;
+			sides &= [at(i, @"side") isEqual:at(i, @"lost").intValue ? @"ps5" : @""] || at(i, @"late").intValue;
 			frames += at(i, @"rx_fps").doubleValue * sec;
 			starts += [at(i, @"phase") isEqual:@"start"];
 			steady += [at(i, @"phase") isEqual:@"steady"];
@@ -1627,7 +1815,10 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 			loss = MAX(loss, at(i, @"packet_loss_pct").doubleValue);
 		}
 		want(@"only numbers and the known words", plain && l.count && ![s containsString:@"SECRET"] && ![s containsString:@"192.168"]);
-		want(@"as many values as names in every line", wide && names.count == 23);
+		want(@"as many values as names in every line", wide && names.count == 27);
+		want(@"the router and the side of the losses", sides && [at(3, @"router_ms") isEqual:@"3.0"] &&
+		                                                   [at(3, @"router_max_ms") isEqual:@"3.0"] &&
+		                                                   [at(3, @"router_lost") isEqual:@"0"]);
 		want([NSString stringWithFormat:@"a line a second in both sessions: %d and %d", one, two],
 		     one >= 8 && one <= 11 && two >= 2 && two <= 3);
 		want(@"the time goes on, and from zero in the new session", grows);
@@ -1958,14 +2149,62 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	[k handle:mv];
 	spin(.01);
 	want([NSString stringWithFormat:@"mouse right and up: %d %d", st.right_x, st.right_y], st.right_x > 0 && st.right_y < 0);
-	CFRelease(ce);
 	spin(.08);
 	want(@"mouse stopped: the stick is centred", !st.right_x && !st.right_y);
+	BOOL byMouse = !k.finger;
+	CGEventRef te = CGEventCreateCopy(ce);
+	CGEventSetIntegerValueField(te, kCGMouseEventSubtype, NSEventSubtypeTouch); // the mark a real trackpad puts on its events
+	NSEvent *tv = [NSEvent eventWithCGEvent:te];
+	CFRelease(te);
+	CFRelease(ce);
+	NSMenuItem *quicker = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(mouseFaster:) keyEquivalent:@""];
+	k.speed = k.trackSpeed = 1;
+	k.trackDead = DEAD;
+	[k handle:tv];
+	spin(.01);
+	double atOne = st.right_x;
+	spin(.08);
+	k.trackSpeed = 2;
+	[k handle:tv];
+	spin(.01);
+	double atTwo = st.right_x;
+	spin(.08);
+	[k handle:mv];
+	spin(.01);
+	double mouseStill = st.right_x;
+	spin(.08);
+	want([NSString
+	         stringWithFormat:@"the trackpad has its own speed: stick %.0f, at 200%% %.0f, the mouse still %.0f", atOne, atTwo, mouseStill],
+	     byMouse && atOne > 0 && atTwo > atOne * 1.4 && fabs(mouseStill - atOne) < 2);
+	[k handle:tv];
+	[self validateMenuItem:quicker];
+	BOOL named = [quicker.title isEqual:@"Trackpad Faster"];
+	[self mouseFaster:nil];
+	BOOL track = fabs(k.trackSpeed - 2.3) < .001 && k.speed == 1;
+	[k handle:mv];
+	[self validateMenuItem:quicker];
+	named &= [quicker.title isEqual:@"Mouse Faster"];
+	[self mouseFaster:nil];
+	want(@"⌘= changes the one that was moved last, and the menu says which",
+	     named && track && k.speed == 1.15 && fabs(k.trackSpeed - 2.3) < .001);
+	spin(.08);
+	k.speed = k.trackSpeed = 10;
+	[k moveX:40 y:0 finger:NO];
+	[k moveX:40 y:0 finger:YES];
+	spin(.01);
+	int both = st.right_x;
+	[k moveX:-40 y:0 finger:YES];
+	[k moveX:-40 y:0 finger:YES];
+	spin(.02);
+	want([NSString stringWithFormat:@"both at once: %d, against each other %d", both, st.right_x], both == 32767 && !st.right_x);
+	spin(.08);
+	k.trackSpeed = 1;
+	__block BOOL touch = NO;
 	double (^run)(double) = ^(double speed) { // the median: on a busy Mac single moments come late
 		NSMutableArray *seen = [NSMutableArray new];
 		double t0 = CACurrentMediaTime();
 		for (int i = 0; i < 60; i++) {
-			[k moveX:speed / 120 y:0];
+			[k moveX:speed / 120 y:0 finger:touch];
 			double w = t0 + (i + 1) / 120.0 - CACurrentMediaTime();
 			if (w > 0) spin(w);
 			if (i > 10) [seen addObject:@(st.right_x / 32767.0)];
@@ -1983,7 +2222,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	double least = k.speed;
 	k.speed = 1;
 	k.invert = YES;
-	[k moveX:0 y:20];
+	[k moveX:0 y:20 finger:NO];
 	spin(.01);
 	BOOL inv = st.right_y < 0;
 	k.invert = NO;
@@ -2001,12 +2240,37 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	want([NSString
 	         stringWithFormat:@"smallest move goes from %.0f%% to %.0f%%, stick then at 20 points/s %.2f", none * 100, big * 100, full],
 	     !none && big == 1 && full > .99);
+	touch = YES;
+	k.trackDead = .5;
+	double finger = run(20);
+	touch = NO;
+	double mouse20 = run(20);
+	k.trackDead = DEAD;
+	want([NSString stringWithFormat:@"smallest move of the trackpad: stick at 20 points/s %.2f, with the mouse %.2f", finger, mouse20],
+	     finger > .49 && finger < .56 && mouse20 > .11 && mouse20 < .2);
 	k.captured = NO;
+	NSDictionary *mine2 = [ud dictionaryForKey:@"profiles"]; // up to version 0.13.0 there was one speed for both
+	[ud setObject:@{@"gta5" : @{@"speed" : @3, @"dead" : @.3}, @"gta6" : @{@"invert" : @YES}} forKey:@"profiles"];
+	next = [Keys new];
+	BOOL kept1 = next.speed == 3 && next.trackSpeed == 3 && next.dead == .3 && next.trackDead == .3;
+	next.speed = 1;
+	next = [Keys new];
+	kept1 &= next.speed == 1 && next.trackSpeed == 3 && next.trackDead == .3;
+	[next choose:@"gta6"];
+	want(@"a speed set before goes to both, then each has its own; untouched ones are at 100%",
+	     kept1 && next.speed == 1 && next.trackSpeed == 1 && next.dead == DEAD && next.trackDead == DEAD);
+	[ud setObject:mine2 forKey:@"profiles"];
+	[ud setObject:@"gta5" forKey:@"profile"];
 	// 3. settings window: the drawn controller
 	[self editKeys:nil];
 	KeysEditor *ed = self.keysEditor;
-	NSSlider *sp = [ed valueForKey:@"_speed"], *sm = [ed valueForKey:@"_dead"];
-	NSTextField *spT = [ed valueForKey:@"_speedT"], *smT = [ed valueForKey:@"_deadT"];
+	NSButton *qk = [ed valueForKey:@"_quick"], *iv = [ed valueForKey:@"_inv"];
+	NSGridView *grid = (NSGridView *)qk.superview;
+	id (^cell)(int, int) = ^(int row, int col) {
+		return [grid cellAtColumnIndex:col rowIndex:row].contentView;
+	}; // 0 the mouse, 1 the trackpad
+	NSSlider *sp = cell(0, 2), *sm = cell(0, 5), *tsp = cell(1, 2), *tsm = cell(1, 5);
+	NSTextField *spT = cell(0, 3), *smT = cell(0, 6), *tspT = cell(1, 3), *tsmT = cell(1, 6);
 	void (^drag)(NSSlider *, double) = ^(NSSlider *s, double v) {
 		s.doubleValue = v;
 		[s sendAction:s.action to:s.target];
@@ -2020,16 +2284,39 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	                                smT.stringValue],
 	     alone && place > .3 && place < .5 && k.speed == 10 && k.dead == 1 && [spT.stringValue isEqual:@"1000%"] &&
 	         NSWidth(spT.frame) >= spT.fittingSize.width);
-	drag(sp, 0);
-	k.dead = DEAD;
-	NSButton *qk = [ed valueForKey:@"_quick"], *iv = [ed valueForKey:@"_inv"];
+	drag(tsp, log(3));
+	drag(tsm, .4);
+	want([NSString stringWithFormat:@"the trackpad has its own sliders: %@ and %@", tspT.stringValue, tsmT.stringValue],
+	     k.trackSpeed == 3 && k.trackDead == .4 && k.speed == 10 && k.dead == 1 && [tspT.stringValue isEqual:@"300%"] &&
+	         [tsmT.stringValue isEqual:@"40%"] && [spT.stringValue isEqual:@"1000%"]);
+	drag(tsp, log(1.04));
+	drag(sp, log(.96));
+	want(@"next to 100% a slider stops at 100%", k.speed == 1 && k.trackSpeed == 1);
+	k.dead = k.trackDead = DEAD;
+	NSColor * (^color)(int) = ^(int row) { return [(NSTextField *)cell(row, 0) textColor]; };
+	[k notice:tv];
+	[ed sync];
+	BOOL blue = [color(1) isEqual:NSColor.controlAccentColor] && [color(0) isEqual:NSColor.labelColor];
+	[k notice:mv];
+	[ed sync];
+	want(@"the one that was moved last is blue",
+	     blue && [color(0) isEqual:NSColor.controlAccentColor] && [color(1) isEqual:NSColor.labelColor]);
+	NSTextField *mac = [ed valueForKey:@"_mac"];
 	BOOL fits = YES;
-	for (NSView *v in qk.superview.superview.subviews) // the whole row, with the new tick in it
-		fits &= NSWidth(v.frame) >= v.fittingSize.width - 1 && NSMinX([v convertRect:v.bounds toView:nil]) >= 10 &&
-		        NSMaxX([v convertRect:v.bounds toView:nil]) <= NSWidth(ed.window.contentView.frame) - 10;
-	want([NSString stringWithFormat:@"the row of mouse settings fits, %.0f of %.0f points", NSWidth(qk.superview.superview.frame),
-	                                NSWidth(ed.window.contentView.frame)],
+	double widest = 0;
+	for (int n = 0; n < 8; n++) { // everything macOS can be set to
+		mac.stringValue = trackpadWords(n & 1, n & 2, n < 4 ? 0 : n < 6 ? 1 : 2);
+		[ed.window.contentView layoutSubtreeIfNeeded];
+		widest = MAX(widest, mac.fittingSize.width);
+		for (NSView *v in [grid.subviews arrayByAddingObjectsFromArray:mac.superview.subviews])
+			fits &= NSWidth(v.frame) >= v.fittingSize.width - 1 && NSMinX([v convertRect:v.bounds toView:nil]) >= 10 &&
+			        NSMaxX([v convertRect:v.bounds toView:nil]) <= NSWidth(ed.window.contentView.frame) - 10;
+	}
+	want([NSString stringWithFormat:@"both rows of settings fit, %.0f of %.0f points, the longest words of macOS %.0f", NSWidth(grid.frame),
+	                                NSWidth(ed.window.contentView.frame), widest],
 	     fits);
+	[ed sync];
+	printf("     %s\n", mac.stringValue.UTF8String);
 	BOOL off = !k.quick && qk.state == NSControlStateValueOff;
 	[qk performClick:nil];
 	BOOL kept = k.quick && !k.invert && iv.state == NSControlStateValueOff;
@@ -2248,14 +2535,17 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	[k set:32 action:@"lu" slot:0 layout:0];
 	[k set:-1 action:@"ld" slot:0 layout:1];
 	k.speed = 1.7;
+	k.trackSpeed = 2.4;
 	k.quick = YES;
 	NSData *file1 = [k file];
 	NSDictionary *inside = [NSJSONSerialization JSONObjectWithData:file1 options:0 error:nil], *foot = [k keysOf:0], *drive = [k keysOf:1];
 	want([@"the file holds only: "
 	         stringByAppendingString:[[inside.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]],
 	     [[NSSet setWithArray:inside.allKeys]
-	         isEqual:[NSSet setWithArray:@[ @"consoleshift-keys", @"name", @"game", @"layouts", @"speed", @"dead", @"invert", @"quick" ]]]);
-	k.speed = 1;
+	         isEqual:[NSSet setWithArray:@[
+		         @"consoleshift-keys", @"name", @"game", @"layouts", @"speed", @"dead", @"invert", @"quick", @"trackspeed", @"trackdead"
+	         ]]]);
+	k.speed = k.trackSpeed = 1;
 	k.quick = NO;
 	[k reset:0];
 	[k reset:1];
@@ -2273,7 +2563,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	if (got) [k take:got];
 	want([NSString stringWithFormat:@"read back as \"%@\", speed %.1f", [k nameOf:k.profile], k.speed],
 	     got && !why && [k isOwn:k.profile] && [[k nameOf:k.profile] isEqual:@"GTA VI 2"] && same(foot, 0) && same(drive, 1) &&
-	         k.speed == 1.7 && k.quick);
+	         k.speed == 1.7 && k.trackSpeed == 2.4 && k.quick);
 	NSString *added = k.profile;
 	[k choose:@"gta6"];
 	want(@"the ready-made profile is untouched", [k code:@"lu" slot:0 layout:0] == 13 && k.speed == 1 && !k.quick);
@@ -2306,9 +2596,10 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	if (got) [k take:got];
 	want([NSString stringWithFormat:@"odd values are tamed: speed %.1f, smallest move %.2f, name of %lu", k.speed, k.dead,
 	                                [k nameOf:k.profile].length],
-	     got && k.speed == 10 && k.dead == 0 && [k nameOf:k.profile].length <= 60 && [[k nameOf:k.profile] hasPrefix:@"Long name"] &&
-	         [k code:@"lu" slot:0 layout:0] == 13 && [k code:@"lu" slot:1 layout:0] == -1 && [k code:@"ld" slot:0 layout:0] == -1 &&
-	         [k code:@"ll" slot:0 layout:0] == -1 && [k code:@"r2" slot:0 layout:1] == 13);
+	     got && k.speed == 10 && k.dead == 0 && k.trackSpeed == 10 && k.trackDead == 0 && // a file without them takes after the mouse
+	         [k nameOf:k.profile].length <= 60 && [[k nameOf:k.profile] hasPrefix:@"Long name"] && [k code:@"lu" slot:0 layout:0] == 13 &&
+	         [k code:@"lu" slot:1 layout:0] == -1 && [k code:@"ld" slot:0 layout:0] == -1 && [k code:@"ll" slot:0 layout:0] == -1 &&
+	         [k code:@"r2" slot:0 layout:1] == 13);
 	[k remove];
 	[k choose:added];
 	[k remove];
@@ -2394,7 +2685,8 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	[k choose:@"gta6"];
 	[ed.window close];
 	self.keysEditor = nil;
-	k.speed = SPEED;
+	k.speed = k.trackSpeed = SPEED;
+	[k notice:tv];
 	[self editKeys:nil];
 	spin(.2);
 	[self shot:self.keysEditor.window.contentView to:png];
@@ -3588,6 +3880,7 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 			rows(@"buffer", [row(@"Chosen delay") isEqual:@"1000 ms"] && about(@"Real delay", 950, 60) && about(@"To spare", 920, 90) &&
 			                    [row(@"In the queue") hasSuffix:@" ms"] && [row(@"Needed here") isEqual:@"–"]);
 			rows(@"nothing is orange", !orange(@"fps") && !orange(@"Mbit/s"));
+			rows(@"no router, no side", [row(@"Mac to router") isEqual:@"–"] && [row(@"Trouble") isEqual:@"–"] && !orange(@"–"));
 			[self shot:self.win.contentView to:shotName(@"-details.png")];
 			NSPoint c = [self.numbers convertPoint:NSMakePoint(5, 5) toView:self.win.contentView.superview];
 			rows(@"a click goes to the picture there too", ![[self.win.contentView hitTest:c] isDescendantOf:self.numbers]);
@@ -3606,7 +3899,10 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 		main(^{ want(@"⌘I goes from the details to the short line", read()[0].doubleValue > 0 && !_numbersWide.active); });
 		main(^{ [self toggleDetails:nil]; });
 		rest(.3);
-		main(^{ rows(@"and back", ![row(@"Real delay") hasPrefix:@"no such"]); });
+		main(^{
+			rows(@"and back", ![row(@"Real delay") hasPrefix:@"no such"]);
+			self.player.readWay = ^(Echoes *e) { fillEchoes(e, .003); };
+		});
 		play(60, 3);
 		rest(1.7);
 		main(^{
@@ -3614,7 +3910,16 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 			                                                            [row(@"Between frames") containsString:@"longest 1."] &&
 			                                                            [row(@"Between frames") hasSuffix:@" s"]);
 			rows(@"three lost frames, in orange", [row(@"Lost") isEqual:@"3"]);
+			rows(@"the router answers well: it is the PS5's side", [row(@"Mac to router") isEqual:@"3.0 ms, longest 3.0 ms"] &&
+			                                                           [row(@"Trouble") isEqual:@"on the PS5's side"] &&
+			                                                           orange(@"on the PS5"));
 			[self shot:self.win.contentView to:shotName(@"-paused.png")];
+			self.player.readWay = ^(Echoes *e) { fillEchoes(e, .2); };
+		});
+		rest(1.1);
+		main(^{
+			rows(@"it answers late: it is the Mac's side",
+			     [row(@"Mac to router") isEqual:@"200 ms, longest 200 ms"] && [row(@"Trouble") isEqual:@"on the Mac's side"]);
 			self.player.delay = 0;
 		});
 		play(90, 0);
@@ -4166,7 +4471,49 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 
 // A clip over different "networks": clean, once (3 s dropout), loss, heal (losses stopped), late, live (no delay), weak (nothing lower
 // left)
+- (void)hintSides:(NSString *)png { // what the line says for every side and every kind of trouble
+	void (^want)(NSString *, NSString *, Blame, BOOL, BOOL) = ^(NSString *title, NSString *text, Blame by, BOOL lost, BOOL wifi) {
+		[self.router setValue:@(wifi) forKey:@"wifi"];
+		[self forgetNet];
+		_hintOff = 0;
+		for (int i = 0; i < 3; i++) [self noteLost:lost late:!lost need:.2 by:by];
+		check(!self.hint.hidden && [self.hintTitle.stringValue isEqual:title] && [self.hintText.stringValue isEqual:text],
+		      [NSString stringWithFormat:@"%@ | %@ | %@", self.hintTitle.stringValue, self.hintText.stringValue, self.hintYes.title]);
+	};
+	Blame none = {0, 0}, ps5 = {9, 1}, mac = {9, 8}, both = {9, 4};
+	self.player.delay = .15;
+	want(@"Frames are arriving late", @"", none, NO, YES);
+	want(@"Frames are arriving late", @"", both, NO, YES);
+	want(@"Frames are held up on the PS5's side", @"A cable to the PS5 helps most.", ps5, NO, YES);
+	want(@"Frames are held up on the Mac's side", @"Check the Mac's cable.", mac, NO, NO);
+	want(@"Frames are held up on the Mac's side", @"Turning AirDrop off or a cable to the Mac helps.", mac, NO, YES);
+	[self shot:self.win.contentView to:png];
+	want(@"The network is losing frames", @"The picture will reconnect.", none, YES, YES);
+	want(@"The network is losing frames on the PS5's side", @"The picture will reconnect. A cable to the PS5 helps most.", ps5, YES, YES);
+	want(@"The network is losing frames on the Mac's side", @"The picture will reconnect. Turning AirDrop off or a cable to the Mac helps.",
+	     mac, YES, YES); // the longest one
+	NSString * (^name)(NSString *) = ^(NSString *x) { return [png stringByReplacingOccurrencesOfString:@".png" withString:x]; };
+	[self shot:self.win.contentView to:name(@"-long.png")];
+	[self.win setFrame:NSMakeRect(0, 0, self.win.minSize.width, self.win.minSize.height) display:YES];
+	[self.win.contentView layoutSubtreeIfNeeded];
+	[self shot:self.win.contentView to:name(@"-small.png")];
+	double wide = NSWidth(self.hintTitle.frame), full = self.hintTitle.intrinsicContentSize.width;
+	check(wide >= full - 1 && NSMaxX(self.hint.frame) <= NSWidth(self.win.contentView.frame) && !self.hintYes.hidden,
+	      [NSString stringWithFormat:@"in the smallest window the title is whole, %.0f of %.0f", wide, full]);
+	[NSUserDefaults.standardUserDefaults setInteger:PICS - 1 forKey:@"picture"]; // nothing lighter is left
+	want(@"The network is too weak right now", @"A cable to the PS5 helps most.", none, YES, YES);
+	want(@"The network is too weak on the PS5's side", @"A cable to the PS5 helps most.", ps5, YES, YES);
+	want(@"The network is too weak on the Mac's side", @"Check the Mac's cable.", mac, YES, NO);
+	if (!gBad) printf("sides ok\n");
+	fflush(stdout);
+	exit(gBad);
+}
+
 - (void)hinttest:(NSString *)file net:(NSString *)net press:(NSString *)press out:(NSString *)png {
+	if ([net isEqual:@"sides"]) {
+		[self hintSides:png];
+		return;
+	}
 	NSData *d = [NSData dataWithContentsOfFile:file];
 	const uint8_t *p = d.bytes;
 	NSMutableArray<NSData *> *aus = [NSMutableArray new];
@@ -4181,6 +4528,8 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 	[self.player setHEVC:YES hdr:NO];
 	[self.player setChannels:2 rate:48000];
 	if ([net isEqual:@"late"]) self.player.delay = FIRST_DELAY;
+	BOOL here = [net isEqual:@"late"]; // the router answers well when frames get lost, and late when they come late
+	self.player.readWay = ^(Echoes *e) { fillEchoes(e, here ? .2 : .003); };
 	double begin = CACurrentMediaTime();
 	__block BOOL was = NO;
 	__block int shown = 0;
@@ -4188,32 +4537,35 @@ struct chiaki_ctrl_message_queue_t { // as in ctrl.c
 	BOOL loss = [@[ @"loss", @"heal", @"weak" ] containsObject:net], late = [net isEqual:@"late"], live = [net isEqual:@"live"],
 	     once = [net isEqual:@"once"], heal = [net isEqual:@"heal"];
 	if ([NSProcessInfo.processInfo.arguments containsObject:@"mini"]) [self toggleMini:nil];
-	[NSTimer scheduledTimerWithTimeInterval:0.1
-	                                repeats:YES
-	                                  block:^(NSTimer *t) {
-		                                  double now = CACurrentMediaTime();
-		                                  BOOL on = !self.hint.hidden;
-		                                  if (on != was) {
-			                                  was = on;
-			                                  if (on) {
-				                                  at = now;
-				                                  shown++;
-				                                  printf("%5.1f shown: %s | %s | [%s] [%s]\n", now - begin,
-				                                         self.hintTitle.stringValue.UTF8String, self.hintText.stringValue.UTF8String,
-				                                         self.hintYes.hidden ? "-" : self.hintYes.title.UTF8String,
-				                                         self.hintNo.title.UTF8String);
-			                                  } else
-				                                  printf("%5.1f hidden, delay %.1f, picture %s\n", now - begin, self.player.delay,
-				                                         kPic[qGet(@"picture")].name);
-			                                  fflush(stdout);
-		                                  }
-		                                  if (on && at && now - at > 1) {
-			                                  at = 0;
-			                                  if (shown == 1) [self miniReport:"window" png:png];
-			                                  if ([press isEqual:@"yes"]) [self.hintYes performClick:nil];
-			                                  if ([press isEqual:@"no"]) [self.hintNo performClick:nil];
-		                                  }
-	                                  }];
+	[NSTimer
+	    scheduledTimerWithTimeInterval:0.1
+	                           repeats:YES
+	                             block:^(NSTimer *t) {
+		                             double now = CACurrentMediaTime();
+		                             BOOL on = !self.hint.hidden;
+		                             if (on != was) {
+			                             was = on;
+			                             if (on) {
+				                             at = now;
+				                             shown++;
+				                             printf("%5.1f shown: %s | %s | [%s] [%s]\n", now - begin,
+				                                    self.hintTitle.stringValue.UTF8String, self.hintText.stringValue.UTF8String,
+				                                    self.hintYes.hidden ? "-" : self.hintYes.title.UTF8String,
+				                                    self.hintNo.title.UTF8String);
+				                             if (![self.hintTitle.stringValue hasSuffix:here ? @"on the Mac's side" : @"on the PS5's side"])
+					                             printf("FAIL the wrong side\n");
+			                             } else
+				                             printf("%5.1f hidden, delay %.1f, picture %s\n", now - begin, self.player.delay,
+				                                    kPic[qGet(@"picture")].name);
+			                             fflush(stdout);
+		                             }
+		                             if (on && at && now - at > 1) {
+			                             at = 0;
+			                             if (shown == 1) [self miniReport:"window" png:png];
+			                             if ([press isEqual:@"yes"]) [self.hintYes performClick:nil];
+			                             if ([press isEqual:@"no"]) [self.hintNo performClick:nil];
+		                             }
+	                             }];
 	int total = heal ? 2600 : 2460;
 	[NSThread detachNewThreadWithBlock:^{
 		double t0 = CACurrentMediaTime() + 0.2, due = 0;

@@ -19,6 +19,28 @@ typedef struct {
 	int n, next;
 } Beats;
 
+// Small questions to the router and how long the answers took, see Router.h
+typedef struct {
+	double sent, took; // NAN: no answer so far
+} Echo;
+
+#define ECHO_EVERY 0.02
+#define ECHOES 1024 // 20 seconds
+typedef struct {
+	Echo e[ECHOES];
+	int n, next;
+} Echoes;
+
+void addEcho(Echoes *s, double sent);
+void answered(Echoes *s, int back, double at); // back: 0 is the last question, 1 the one before
+
+// Frames that were lost or late, and how many of them while the router did not answer in time either
+typedef struct {
+	int all, mac;
+} Blame;
+typedef enum { SIDE_UNKNOWN, SIDE_PS5, SIDE_MAC, SIDE_BOTH } Side; // which side of the router the trouble is on
+Side sideOf(Blame b);
+
 // 95: 95 frames out of 100 are not worse. NAN: too few frames to tell.
 typedef struct {
 	int frames, lost, late;
@@ -30,10 +52,18 @@ typedef struct {
 	double need;            // the shortest delay that would have shown 99 frames out of 100 in time
 	double loss;            // packets lost on the way, also those the library restored
 	double idle;            // since the last frame arrived, NAN before the first one
+	double way, wayMax;     // to the router and back, the middle one and the slowest. NAN: it does not answer, or not enough
+	int wayLost;            // questions without an answer
+	Blame lostBy, lateBy;   // all 0 if nothing was wrong or the router does not tell
 } Timing;
 
 void addBeat(Beats *s, Beat b);
-Timing timingSince(const Beats *s, double from); // of the frames that arrived later; `idle` is left at 0
+Timing timingSince(const Beats *s, double from); // of the frames that arrived later; `idle` is left at 0, the router at nothing
+
+Side troubleIn(Timing t); // lost and late frames together
+
+// Adds what the router says about the same time
+void addWay(Timing *t, const Beats *s, const Echoes *e, double from, double now);
 
 #define ON_TIME 0.02 // a frame with less than this left counts as late
 

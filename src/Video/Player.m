@@ -681,10 +681,18 @@ static double clockNext(Clock *c, double arr, double step) {
 	});
 }
 
+- (Timing)since:(double)from now:(double)now {
+	Timing t = timingSince(&_beats, from);
+	Echoes e = {0};
+	if (self.readWay) self.readWay(&e);
+	if (e.n) addWay(&t, &_beats, &e, from, now);
+	return t;
+}
+
 - (void)timing:(double)sec then:(void (^)(Timing))done {
 	dispatch_async(_q, ^{
 		double now = CACurrentMediaTime();
-		Timing t = timingSince(&self->_beats, now - sec);
+		Timing t = [self since:now - sec now:now];
 		t.idle = self->_all.frames ? now - self->_lastArr : NAN;
 		dispatch_async(dispatch_get_main_queue(), ^{ done(t); });
 	});
@@ -715,11 +723,17 @@ static NSString *ms(double sec) { return isnan(sec) ? @"-" : [NSString stringWit
 		LogLine(@"STAT %.0f fps, %.0f Mbit/s, longest pause %.0f ms, smallest margin %.0f ms, lost %d, late %d, skipped %d, resets %d, "
 		        @"sound %d, delay %.2f",
 		        _frames / (now - _statT), _speed, _maxGap * 1000, _minLead * 1000, _lost, _late, _skipped, _vc.shifts, _ac.shifts, _delay);
-		Timing w = timingSince(&_beats, now - 5);
+		Timing w = [self since:now - 5 now:t];
 		LogLine(@"TIME real delay %@ ms; 95%% of frames: %@ ms after the one before, %@ ms behind the stream, %@ ms in the queue, at least "
 		        @"%@ ms to spare; packets lost %.2f%%; needs a delay of %@ ms",
 		        ms(w.shown), ms(w.gap95), ms(w.slip95), ms(w.wait95), ms(w.left95), isnan(w.loss) ? 0 : w.loss * 100, ms(w.need));
-		if (self.onNet) self.onNet((NetWin){_frames, _lost, _late, _jerks, _minLead, _maxGap, _delay, now - _t0, w.need});
+		if (!isnan(w.way) || w.wayLost)
+			LogLine(
+			    @"WAY to the router and back %@ ms, at most %@ ms, %d not answered; lost frames %d, on the Mac's side %d; late %d, on the "
+			    @"Mac's side %d",
+			    ms(w.way), ms(w.wayMax), w.wayLost, w.lostBy.all, w.lostBy.mac, w.lateBy.all, w.lateBy.mac);
+		if (self.onNet)
+			self.onNet((NetWin){_frames, _lost, _late, _jerks, _minLead, _maxGap, _delay, now - _t0, w.need, w.lostBy, w.lateBy});
 		if (_sharpOn) LogLine(@"sharper picture: %.1f ms for a frame, %lu wait", _sharper.cost, _soon.count);
 		_statT = now;
 		_jerks = _frames = _lost = _late = _skipped = _vc.shifts = _ac.shifts = 0;

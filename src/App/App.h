@@ -6,6 +6,7 @@
 #import "KeysEditor.h"
 #import "Mic.h"
 #import "Player.h"
+#import "Router.h"
 #import "Views.h"
 
 @interface DelayScale : NSStackView // a slider for any delay, with the number next to it
@@ -18,6 +19,7 @@
 @property Player *player;
 @property NSWindow *win;
 @property dispatch_queue_t ctl;                            // serial queue that runs the watching loop
+@property Router *router;                                  // asked while there is a session: on whose side is the trouble
 @property NSString *watching;                              // name of the account on screen
 @property NSMutableArray<NSMutableDictionary *> *accounts; // see Accounts.h
 

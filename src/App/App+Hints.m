@@ -106,12 +106,18 @@
 	BOOL lost = w.lost >= 3 && w.lost * 100 >= w.frames + w.lost, live = w.delay < 0.05,
 	     late = live ? w.jerks >= 3 : w.late >= 3;                         // without a delay nothing can be late, but pauses show
 	if ([self autoOn] && self.player.delay < AUTO_MOST - 0.001) late = NO; // Auto deals with that itself
-	[self noteLost:lost late:late need:live ? w.gap + 0.1 : w.delay - w.lead + 0.1];
+	[self noteLost:lost late:late need:live ? w.gap + 0.1 : w.delay - w.lead + 0.1 by:lost ? w.lostBy : w.lateBy];
 }
 
-- (void)noteLost:(BOOL)lost late:(BOOL)late need:(double)need {
+// What helps on this side of the router
+- (NSString *)cure:(Side)s {
+	if (s == SIDE_MAC) return self.router.wifi ? @"Turning AirDrop off or a cable to the Mac helps." : @"Check the Mac's cable.";
+	return s == SIDE_PS5 ? @"A cable to the PS5 helps most." : @"";
+}
+
+- (void)noteLost:(BOOL)lost late:(BOOL)late need:(double)need by:(Blame)b {
 	if (!_net) _net = [NSMutableArray new];
-	[_net addObject:@[ @(lost), @(late), @(late ? need : 0) ]];
+	[_net addObject:@[ @(lost), @(late), @(late ? need : 0), @(b.all), @(b.mac) ]];
 	if (_net.count > 8) [_net removeObjectAtIndex:0];
 	double now = CACurrentMediaTime();
 	int nl = 0, nd = 0, calm = 0;
@@ -146,23 +152,30 @@
 		}
 	if ([self playing] && _hintDelay > 0.31) dn = nil; // while playing, a long delay is worse than rare stutters
 	_hintKind = nl < 3 && dn ? 2 : _hintPic >= 0 ? 1 : 0;
-	NSString *t, *d, *y;
+	Blame by = {0};
+	for (NSArray *x in _net)
+		if (nl < 3 || [x[0] boolValue]) by.all += [x[3] intValue], by.mac += [x[4] intValue];
+	Side side = sideOf(by);
+	NSString *where = side == SIDE_PS5 ? @" on the PS5's side" : side == SIDE_MAC ? @" on the Mac's side" : nil, *t, *d, *y;
+	NSString *held = where ? [@"Frames are held up" stringByAppendingString:where] : @"Frames are arriving late";
 	if (_hintKind == 2) {
-		t = @"Frames are arriving late";
-		d = @"";
+		t = held;
+		d = [self cure:side];
 		y = [@"Use " stringByAppendingString:[[dn componentsSeparatedByString:@" ("][0] capitalizedString]];
 	} else if (_hintKind == 1) {
-		t = nl < 3 ? @"Frames are arriving late" : @"The network is losing frames";
+		t = nl < 3 ? held : [@"The network is losing frames" stringByAppendingString:where ?: @""];
 		d = self.recording ? @"The recording will go on in a new file." : @"The picture will reconnect.";
+		if (where) d = [NSString stringWithFormat:@"%@ %@", d, [self cure:side]]; // first what the button does
 		y = [NSString stringWithFormat:@"Use %s", kPic[_hintPic].name];
 	} else {
-		t = @"The network is too weak right now";
-		d = @"A cable to the PS5 helps most.";
+		t = [@"The network is too weak" stringByAppendingString:where ?: @" right now"];
+		d = [self cure:side == SIDE_MAC ? SIDE_MAC : SIDE_PS5];
 		y = nil;
 	}
 	[self show:t text:d yes:y no:y ? @"Not Now" : @"Hide"];
 	_hintEnd = now + ([self playing] ? 10 : 30);
-	LogLine(@"hint: %@, %@ (bad windows: lost %d, late %d, needs %.2f s)", t, y ?: @"-", nl, nd, most);
+	LogLine(@"hint: %@, %@ (bad windows: lost %d, late %d, needs %.2f s; frames %d, on the Mac's side %d)", t, y ?: @"-", nl, nd, most,
+	        by.all, by.mac);
 }
 
 - (void)takeHint:(id)x {

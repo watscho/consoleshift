@@ -1,4 +1,5 @@
 #import "KeysEditor.h"
+#import "Trackpad.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // The controller is drawn in 940 x 560 coordinates. Every button has a shape to click and a label with its keys next to it.
@@ -211,7 +212,7 @@ static void words(NSString *t, double x, double y, double size, NSColor *c, doub
 			}
 		}
 	}
-	words(@"+ mouse", 610, 456, 11, g, 80);
+	words(@"+ mouse or trackpad", 610, 456, 11, g, 130);
 }
 @end
 
@@ -243,8 +244,9 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	NSMutableArray<KeyCap *> *_caps;
 	NSMutableSet<NSNumber *> *_down;
 	NSButton *_slot[2], *_clear, *_inv, *_quick;
-	NSTextField *_note, *_speedT, *_deadT;
-	NSSlider *_speed, *_dead;
+	NSTextField *_note, *_mac;
+	NSTextField *_who[2], *_speedT[2], *_deadT[2]; // 0 the mouse, 1 the trackpad
+	NSSlider *_speed[2], *_dead[2];
 	int _spot, _wait;
 	id _mon;                  // _spot: chosen button, _wait: which of its two keys we wait for, -1 if none
 	NSStackView *_one, *_all; // the line under the drawing: for one button, and while all of them are asked in a row
@@ -286,6 +288,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	for (int i = 0; i < (int)names.count; i++) [_seg setLabel:names[i] forSegment:i];
 	_seg.selectedSegment = _k.layout;
 	_seg.hidden = names.count < 2;
+	[self readMac];
 	[self rest];
 }
 - (void)pick:(NSMenuItem *)i {
@@ -335,7 +338,7 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 - (void)remove:(id)x {
 	NSAlert *a = [NSAlert new];
 	a.messageText = [NSString stringWithFormat:@"Delete “%@”?", [_k nameOf:_k.profile]];
-	a.informativeText = @"Its keys and mouse settings will be lost.";
+	a.informativeText = @"Its keys, mouse and trackpad settings will be lost.";
 	[a addButtonWithTitle:@"Delete"].hasDestructiveAction = YES;
 	[a addButtonWithTitle:@"Cancel"];
 	Keys *k = _k;
@@ -350,8 +353,8 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	s.nameFieldStringValue = [[[_k nameOf:_k.profile] stringByReplacingOccurrencesOfString:@"/"
 	                                                                            withString:@"-"] stringByReplacingOccurrencesOfString:@":"
 	                                                                                                                       withString:@"-"];
-	s.message =
-	    @"Send this file to a friend with ConsoleShift. It holds only the keys and the mouse settings, nothing about your accounts.";
+	s.message = @"Send this file to a friend with ConsoleShift. It holds only the keys, the mouse and the trackpad settings, nothing about "
+	            @"your accounts.";
 	[s beginSheetModalForWindow:_w
 	          completionHandler:^(NSModalResponse r) {
 		          if (r == NSModalResponseOK) [self saveTo:s.URL];
@@ -482,28 +485,43 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		for (NSView *b in v.views)
 			if ([b isKindOfClass:NSButton.class]) ((NSButton *)b).refusesFirstResponder = YES; // Space and Return are keys to choose here
 	}
-	_speed = [NSSlider sliderWithValue:log(SPEED) minValue:log(SLOWEST) maxValue:log(FASTEST) target:self action:@selector(slide:)];
-	_dead = [NSSlider sliderWithValue:DEAD minValue:0 maxValue:1 target:self action:@selector(slide:)];
-	_dead.toolTip = @"Raise it if small mouse moves do nothing in the game";
-	for (NSSlider *s in @[ _speed, _dead ]) [s.widthAnchor constraintEqualToConstant:120].active = YES;
-	_speedT = [self text:@""];
-	_deadT = [self text:@""];
-	for (NSTextField *t in @[ _speedT, _deadT ]) [t.widthAnchor constraintEqualToConstant:t == _speedT ? 44 : 38].active = YES;
+	NSMutableArray *rows = [NSMutableArray new];
+	for (int f = 0; f < 2; f++) {
+		_who[f] = [NSTextField labelWithString:f ? @"Trackpad" : @"Mouse"];
+		_who[f].toolTip = @"The one you moved last is blue. A Magic Mouse may count as a trackpad";
+		_speed[f] = [NSSlider sliderWithValue:log(SPEED) minValue:log(SLOWEST) maxValue:log(FASTEST) target:self action:@selector(slide:)];
+		_dead[f] = [NSSlider sliderWithValue:DEAD minValue:0 maxValue:1 target:self action:@selector(slide:)];
+		_dead[f].toolTip = @"Raise it if small moves do nothing in the game";
+		for (NSSlider *s in @[ _speed[f], _dead[f] ]) [s.widthAnchor constraintEqualToConstant:205].active = YES;
+		_speedT[f] = [self text:@""];
+		_deadT[f] = [self text:@""];
+		for (NSTextField *t in @[ _speedT[f], _deadT[f] ]) [t.widthAnchor constraintEqualToConstant:44].active = YES;
+		[rows addObject:@[
+			_who[f], [NSTextField labelWithString:@"Speed"], _speed[f], _speedT[f], [NSTextField labelWithString:@"Smallest move"],
+			_dead[f], _deadT[f]
+		]];
+	}
 	_inv = [NSButton checkboxWithTitle:@"Invert up and down" target:self action:@selector(slide:)];
 	_quick = [NSButton checkboxWithTitle:@"Quicker mouse" target:self action:@selector(slide:)];
 	_quick.toolTip = @"The camera stops about 15 ms sooner. For a mouse that sends 500 or more reports a second";
-	NSStackView *ticks = [NSStackView stackViewWithViews:@[ _inv, _quick ]]; // one above the other: side by side the row is too long
-	ticks.orientation = NSUserInterfaceLayoutOrientationVertical;
-	ticks.alignment = NSLayoutAttributeLeading;
-	ticks.spacing = 4;
+	NSButton *mac = [NSButton buttonWithTitle:@"Trackpad in macOS…" target:self action:@selector(mac:)];
+	mac.toolTip = @"Opens System Settings: tracking speed, tap to click and right click work in the game too";
+	_mac = [self text:@""];
+	NSGridView *g = [NSGridView gridViewWithViews:@[ [rows[0] arrayByAddingObject:_quick], [rows[1] arrayByAddingObject:mac] ]];
+	g.rowSpacing = 6;
+	g.columnSpacing = 8;
+	g.rowAlignment = NSGridRowAlignmentFirstBaseline;
+	for (int c = 0; c < 7; c += 3) [g columnAtIndex:c].trailingPadding = 14;
+	NSView *gap = [NSView new];
+	[gap setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 	NSStackView *m = [NSStackView stackViewWithViews:@[
-		[NSTextField labelWithString:@"Mouse speed"], _speed, _speedT, [NSTextField labelWithString:@"Smallest move"], _dead, _deadT, ticks,
-		[NSButton buttonWithTitle:@"Reset This Layout" target:self action:@selector(reset:)],
+		_inv, _mac, gap, [NSButton buttonWithTitle:@"Reset This Layout" target:self action:@selector(reset:)],
 		[NSButton buttonWithTitle:@"Done" target:self action:@selector(done:)]
 	]];
 	m.spacing = 8;
-	for (NSView *v in @[ _speedT, _deadT, ticks ]) [m setCustomSpacing:18 afterView:v];
-	NSStackView *s = [NSStackView stackViewWithViews:@[ top, _pad, _one, _all, m ]];
+	[m setCustomSpacing:18 afterView:_inv];
+	[m.widthAnchor constraintEqualToConstant:940].active = YES;
+	NSStackView *s = [NSStackView stackViewWithViews:@[ top, _pad, _one, _all, g, m ]];
 	s.orientation = NSUserInterfaceLayoutOrientationVertical;
 	s.alignment = NSLayoutAttributeCenterX;
 	s.spacing = 10;
@@ -520,14 +538,22 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	[self sync];
 	_w.contentView = box;
 	[_w setContentSize:box.fittingSize];
-	_mon = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged |
-	                                                     NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskRightMouseUp |
-	                                                     NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp
+	_w.acceptsMouseMovedEvents = YES;
+	_mon = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskKeyDown | NSEventMaskKeyUp |
+	                                                     NSEventMaskFlagsChanged | NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown |
+	                                                     NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp
 	                                             handler:^NSEvent *(NSEvent *e) { return [me event:e] ? nil : e; }];
 	[NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResignKeyNotification
 	                                                object:_w
 	                                                 queue:nil
 	                                            usingBlock:^(NSNotification *n) { [me away]; }];
+	[NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidBecomeKeyNotification // maybe back from System Settings
+	                                                object:_w
+	                                                 queue:nil
+	                                            usingBlock:^(NSNotification *n) { [me readMac]; }];
+}
+- (void)readMac {
+	_mac.stringValue = trackpadNow();
 }
 - (void)fill {
 	int l = (int)_seg.selectedSegment;
@@ -578,12 +604,19 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 		              : a >= 0 || b >= 0 ? [@"Keep " stringByAppendingString:[Keys nameOf:a >= 0 ? a : b]]
 		                                 : @"Skip";
 	}
-	_speed.doubleValue = log(_k.speed); // by its logarithm, or everything below 200% would be in the first tenth of the slider
-	_dead.doubleValue = _k.dead;
+	for (int f = 0; f < 2; f++) {
+		double v = f ? _k.trackSpeed : _k.speed, d = f ? _k.trackDead : _k.dead;
+		_speed[f].doubleValue = log(v); // by its logarithm, or everything below 200% would be in the first tenth of the slider
+		_dead[f].doubleValue = d;
+		_speedT[f].stringValue = [NSString stringWithFormat:@"%.0f%%", v * 100];
+		_deadT[f].stringValue = [NSString stringWithFormat:@"%.0f%%", d * 100];
+	}
+	[self tellWho];
 	_inv.state = _k.invert;
 	_quick.state = _k.quick;
-	_speedT.stringValue = [NSString stringWithFormat:@"%.0f%%", _k.speed * 100];
-	_deadT.stringValue = [NSString stringWithFormat:@"%.0f%%", _k.dead * 100];
+}
+- (void)tellWho {
+	for (int f = 0; f < 2; f++) _who[f].textColor = f == _k.finger ? NSColor.controlAccentColor : NSColor.labelColor;
 }
 - (void)away { // another window is in front: the row and its Undo wait, everything else is cancelled
 	if (!_row && !_before) return [self rest];
@@ -720,6 +753,10 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	if (e.window != _w || _w.attachedSheet) return NO;
 	BOOL w = _wait >= 0, cmd = (e.modifierFlags & NSEventModifierFlagCommand) != 0;
 	switch (e.type) {
+		case NSEventTypeMouseMoved:
+			[_k notice:e];
+			[self tellWho];
+			return NO;
 		case NSEventTypeKeyDown:
 			if (cmd) return NO;
 			if (e.isARepeat) return YES;
@@ -768,11 +805,18 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	if (_wait >= 0) [self take:-1];
 }
 - (void)slide:(id)x {
-	if (x == _speed) _k.speed = round(exp(_speed.doubleValue) * 100) / 100;
-	if (x == _dead) _k.dead = round(_dead.doubleValue * 100) / 100;
+	for (int f = 0; f < 2; f++) {
+		double v = round(exp(_speed[f].doubleValue) * 100) / 100, d = round(_dead[f].doubleValue * 100) / 100;
+		if (fabs(v - SPEED) < 0.05) v = SPEED; // one point of the slider is 3%, so the usual speed would be hard to find again
+		if (x == _speed[f]) [_k setValue:@(v) forKey:f ? @"trackSpeed" : @"speed"];
+		if (x == _dead[f]) [_k setValue:@(d) forKey:f ? @"trackDead" : @"dead"];
+	}
 	_k.invert = _inv.state;
 	_k.quick = _quick.state;
 	[self fill];
+}
+- (void)mac:(id)x {
+	openTrackpad();
 }
 - (void)reset:(id)x {
 	[_k reset:(int)_seg.selectedSegment];

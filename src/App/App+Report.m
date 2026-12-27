@@ -4,12 +4,12 @@
 
 #define LINES 3600 // an hour
 
-// Only numbers, and one of the three words of `phase`: no names, addresses or dates can get into the file. Every line is about the second
-// before it. When a column changes its meaning, raise the number in schema_version; new columns go to the end.
+// Only numbers, and one of the three words of `phase` and of `side`: no names, addresses or dates can get into the file. Every line is
+// about the second before it. When a column changes its meaning, raise the number in schema_version; new columns go to the end.
 static NSString *const kColumns =
     @"schema_version,run,elapsed_ms,phase,height,hdr,fps_target,sharp,delay_ms,real_delay_ms,spare_p95_ms,rx_fps,"
     @"rx_mbps,gap_p95_ms,gap_max_ms,jitter_p95_ms,lost,late,packet_loss_pct,queue_p95_ms,round_trip_ms,"
-    @"needed_ms,auto";
+    @"needed_ms,auto,router_ms,router_max_ms,router_lost,side";
 
 @implementation App (Report)
 
@@ -44,6 +44,7 @@ static NSString *num(double v, int digits) { return isnan(v) ? @"" : [NSString s
 	if (t.began != was.began || sec < 0.1) return;
 	_lineWas = t;
 	BOOL stopped = w.idle > 0.5;
+	Side side = troubleIn(w);
 	NSArray<NSString *> *x = @[
 		@"1",
 		num(_run, 0),
@@ -69,7 +70,11 @@ static NSString *num(double v, int digits) { return isnan(v) ? @"" : [NSString s
 		num(w.wait95 * 1000, 2),
 		num(_rtt > 0 ? _rtt * 1000 : NAN, 1),
 		num(w.need * 1000, 1),
-		num([self autoOn], 0)
+		num([self autoOn], 0),
+		num(w.way * 1000, 1),
+		num(w.wayMax * 1000, 1),
+		isnan(w.way) ? @"" : num(w.wayLost, 0),
+		@[ @"", @"ps5", @"mac", @"both" ][side]
 	];
 	if (!_lines) _lines = [NSMutableArray new];
 	[_lines addObject:[x componentsJoinedByString:@","]];

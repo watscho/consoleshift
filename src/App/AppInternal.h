@@ -239,7 +239,7 @@ void closeVoice(void); // before gSession is gone
 @interface App (Hints)
 - (void)buildHintIn:(NSView *)c;
 - (void)net:(NetWin)w;
-- (void)noteLost:(BOOL)lost late:(BOOL)late need:(double)need;
+- (void)noteLost:(BOOL)lost late:(BOOL)late need:(double)need by:(Blame)b;
 - (void)show:(NSString *)title text:(NSString *)text yes:(NSString *)yes no:(NSString *)no;
 - (void)placeHint;
 - (void)showTip;
@@ -376,6 +376,7 @@ void closeVoice(void); // before gSession is gone
 - (void)sharptest:(NSString *)file out:(NSString *)png;
 - (void)typetest:(NSString *)file out:(NSString *)png;
 - (void)mictest:(NSString *)file out:(NSString *)png;
+- (void)hintSides:(NSString *)png;
 - (void)hinttest:(NSString *)file net:(NSString *)net press:(NSString *)press out:(NSString *)png;
 - (void)rectest:(NSString *)file out:(NSString *)png;
 - (void)selftest:(NSString *)file jitter:(double)ms out:(NSString *)png;

@@ -13,8 +13,8 @@
 	[self leaveMini];
 	_kb = YES;
 	[self syncPad];
-	LogLine(@"keyboard play: 1, mouse %.2f, dead zone %.2f, layout: %@", self.keys.speed, self.keys.dead,
-	        self.keys.layouts[self.keys.layout]);
+	LogLine(@"keyboard play: 1, mouse %.2f, dead zone %.2f, trackpad %.2f, dead zone %.2f, layout: %@", self.keys.speed, self.keys.dead,
+	        self.keys.trackSpeed, self.keys.trackDead, self.keys.layouts[self.keys.layout]);
 	[self grabMouse];
 	[self showTip];
 }
@@ -70,7 +70,7 @@
 	if (!_locked) return;
 	_locked = NO;
 	self.keys.captured = NO;
-	LogLine(@"mouse freed, it sent up to %d reports a second", self.keys.reports);
+	LogLine(@"mouse freed, up to %d reports a second from a mouse, %d from a trackpad", [self.keys reports:NO], [self.keys reports:YES]);
 	if (_noLock) return;
 	CGAssociateMouseAndMouseCursorPosition(true);
 	[NSCursor unhide];
@@ -78,6 +78,7 @@
 }
 
 - (NSEvent *)keysEvent:(NSEvent *)e {
+	if (!_noLock) [self.keys notice:e];        // a test builds its own events
 	if (!_kb || !self.typing.hidden) return e; // a text for the PS5 is being typed
 	if (_locked) return [self.keys handle:e] ? nil : e;
 	if (e.type != NSEventTypeLeftMouseDown || e.window != self.win || !self.home.hidden || (!self.win.isKeyWindow && !_noLock)) return e;
@@ -131,9 +132,14 @@
 	[self mouseSpeed:1 / 1.15];
 }
 
-- (void)mouseSpeed:(double)k {
-	self.keys.speed *= k;
-	[self toast:[NSString stringWithFormat:@"Mouse speed %.0f%%", self.keys.speed * 100]];
+- (void)mouseSpeed:(double)k { // of the one that was moved last
+	Keys *y = self.keys;
+	if (y.finger)
+		y.trackSpeed *= k;
+	else
+		y.speed *= k;
+	[self
+	    toast:[NSString stringWithFormat:@"%@ speed %.0f%%", y.finger ? @"Trackpad" : @"Mouse", (y.finger ? y.trackSpeed : y.speed) * 100]];
 }
 
 @end

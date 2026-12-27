@@ -9,6 +9,7 @@
 typedef struct {
 	int frames, lost, late, jerks;
 	double lead, gap, delay, age, need;
+	Blame lostBy, lateBy; // on whose side
 } NetWin;
 
 // Everything counted since the session began. The difference of two gives any interval.
@@ -43,6 +44,7 @@ typedef struct {
 @property (nonatomic, copy) void (^onFormat)(int w, int h, BOOL hdr);
 @property (nonatomic, copy) void (^onSpeed)(double mbit, double fps);
 @property (nonatomic, copy) void (^onNet)(NetWin w);    // every 5 s: how frames arrived
+@property (nonatomic, copy) void (^readWay)(Echoes *e); // what the router answered; called on the player's queue
 - (void)totals:(void (^)(Totals))done;                  // answers on the main thread
 - (void)timing:(double)sec then:(void (^)(Timing))done; // of the last seconds, up to 17; answers on the main thread
 

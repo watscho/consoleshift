@@ -8,9 +8,9 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
 |---|---|
 | `src/main.m` | Entry point: the log, the library, `--find` |
 | `src/App/` | The window, menus and the course of a session. One `App` object split into categories, one file per topic |
-| `src/Console/` | Finding and waking the PS5, stored accounts, quality settings |
+| `src/Console/` | Finding and waking the PS5, stored accounts, quality settings, the way to the router |
 | `src/Video/` | `Player` shows the stream with a delay, `Sharper` enlarges it, `Recorder` writes it to files |
-| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller) |
+| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it) |
 | `src/Support/` | The log and stand-ins for the internet part of chiaki-ng |
 | `resources/` | Info.plist, the icon, licences of OpenSSL and Opus |
 | `scripts/` | Everything `make` calls, and the drawings |
@@ -56,11 +56,20 @@ and lost frames, with a delay of 0.15 and 0.05 s, with the sharper picture and w
 first of five even ones. "Blind" is the longest time the test itself did not look at the screen: above 10 ms the Mac was busy, so measure again.
 While somebody watches, `App+Report.m` sums up every second into one line of text and keeps the last 3600 in memory for the connection report.
 
+**On whose side.** `Router` sends an echo request to the router every 20 ms while a session is on. It asks the router of the network card that leads to the
+PS5, because the Mac's usual way out may be a VPN. `addWay` in `Timing.m` then looks at every lost or late frame: how long was it waited for, and did
+the router leave the Mac without an answer for at least half of that time? If so, both were held up on the way they share. A third of the frames or fewer
+means the PS5's side, two thirds or more the Mac's. Only answers slower than 25 ms count, and a lost one only next to another bad one, because some
+routers skip a few. If more than a third is missing, there is no verdict. Checked with the answers of a real router recorded during a game: frames lost at
+made-up moments while the Wi-Fi was calm were never put on the Mac's side, and of the frames held up by the recorded pauses 99 of 100 were.
+
 **Input** goes the other way. `Gamepad` collects the state of the real controller, adds what `Keys` has pressed and passes a single
 `ChiakiControllerState` to the session. Mouse speed becomes the tilt of the right stick: `Moves` measures it over the last 32 ms. With **Quicker
 mouse** it takes 16 ms while the mouse sends enough reports. With 16 ms for everything a slow movement lets the stick drop to the centre, and 8 ms
 does so half of the time; `make test ONLY=mouse` prints the comparison to `build/test/results/mouse/output.txt`. A press lasts at least 50 ms and
 the pause before the next one at least 35 ms, or a game could miss them. Quicker presses wait for their turn, at most two of them, see `step:`.
+The mouse and the trackpad are measured apart, each with its own speed and smallest move, and the two tilts are added. macOS marks the events of
+a trackpad, see `notice:`. Its tracking speed is already in the movement it reports.
 
 **Typing.** When a game or the system opens the on-screen keyboard, the PS5 tells the session, and `App+Typing.m` shows a text field. Every change
 goes out as the whole text. The PS5 answers with the text it has now, and answers to older changes are skipped. Return accepts the text, Esc

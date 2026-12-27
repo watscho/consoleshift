@@ -19,7 +19,7 @@
 | ⌘K | Play with the keyboard and mouse, and stop |
 | ⌘, | Keyboard and mouse settings |
 | ⌘1 to ⌘9 | Keys for another game |
-| ⌘= ⌘- | Mouse faster or slower |
+| ⌘= ⌘- | Mouse or trackpad faster or slower, the one you moved last |
 | ⇧⌘H | The PS button |
 | ⌘N | Add an account |
 | ⌘L | Back to the account list |
@@ -56,14 +56,14 @@ it needs a fast and steady network. If your delay is longer than 0.15 seconds wh
   0.05 seconds after the picture.
 - Connect the PS5 to the router with a cable, and the Mac too if you can. With Wi-Fi, use the 5 GHz network and stay close to the router.
 
-The delay is the same for watching and playing. If the network gets worse, a line at the top offers a longer delay or a lower quality. With Auto
-it offers a longer delay only when 0.3 seconds are not enough. While you
+The delay is the same for watching and playing. If the network gets worse, a line at the top offers a longer delay or a lower quality, and says
+whether the trouble is [on the PS5's or on the Mac's side](troubleshooting.md). With Auto it offers a longer delay only when 0.3 seconds are not enough. While you
 play, press ⌘↩ to accept it, or wait and it goes away. To switch these lines off, take the tick off **View → Connection Hints**.
 
 ## Keyboard and mouse
 
-Press **⌘K** while watching. The cursor hides and the mouse becomes the right stick. If you switch to another app, the cursor comes back. Click
-the picture to give the mouse to the game again. Press ⌘K once more to stop.
+Press **⌘K** while watching. The cursor hides and the mouse or the trackpad becomes the right stick. If you switch to another app, the cursor comes
+back. Click the picture to give the mouse to the game again. Press ⌘K once more to stop.
 
 Choose your game next to **Keyboard** on the first screen, or in **Keyboard → Game** (⌘1 to ⌘9) while you play. The controller and the settings
 of the game stay as they are: ConsoleShift puts the keys of the PC version on the default PS5 buttons of the same actions.
@@ -147,22 +147,41 @@ To set the whole layout at once, press **Set All Keys**. The buttons turn orange
 
 Second keys stay as they are. The right stick is asked for only where it has keys already, because the mouse does its work.
 
-The **…** button next to the game makes a profile of your own from the one you see, renames it or deletes it. Every profile keeps its own keys and
-mouse settings.
+The **…** button next to the game makes a profile of your own from the one you see, renames it or deletes it. Every profile keeps its own keys,
+mouse and trackpad settings.
+
+### Mouse and trackpad
+
+Under the drawing the mouse and the trackpad have a row each, with their own **Speed** and **Smallest move**. ConsoleShift sees by itself which of the
+two you move and uses its settings. Its name in the window is blue. Both speeds start at 100%. If you had changed the speed before version
+0.13.1, both begin with that speed. **Invert up and down** and the keys are the same for both.
+
+The trackpad works in the game as you have set it in macOS:
+
+| In System Settings → Trackpad | In the game |
+|---|---|
+| Tracking speed | Counts together with **Speed** in ConsoleShift |
+| Tap to click | A tap is the left button. If shots go off by accident, turn it off |
+| Secondary click | The right button, for example with two fingers |
+
+**Trackpad in macOS…** opens these settings. They apply to the whole Mac, not only to the game. Scrolling does nothing in the game.
+
+A Magic Mouse has a surface for fingers too and may count as a trackpad. This was not tried. Move it and look which name turns blue.
 
 ### Share your keys
 
 1. In the keyboard window choose the profile, press **…** and then **Save to File…**.
-2. Send the file to a friend, for example in a messenger. It holds only the keys, the mouse settings and the name of the profile, nothing about your
-   accounts or your PS5.
+2. Send the file to a friend, for example in a messenger. It holds only the keys, the mouse and trackpad settings and the name of the profile,
+   nothing about your accounts or your PS5.
 3. Your friend opens the file with a double click, or with **…** → **Open from File…**, and presses **Add**.
 
 The keys become a new profile, so nothing your friend has is replaced. Both of you need a version of ConsoleShift that has these commands.
 
 ### If aiming feels wrong
 
-- Change the mouse speed while playing: ⌘= and ⌘-. It starts at 100% and goes up to 1000%. A trackpad may need more than a mouse.
-- If the game ignores small mouse movements, raise **Smallest move** in the same window, but only until the game reacts. At 100% every movement
+- Change the speed while playing: ⌘= and ⌘-. It is the speed of the one you moved last, the mouse or the trackpad. It starts at 100% and goes up to
+  1000%. A trackpad may need more than a mouse.
+- If the game ignores small movements, raise **Smallest move** in the same window, but only until the game reacts. At 100% every movement
   turns the camera at full speed, and exact aiming is impossible.
 - If the camera goes on a little after you stop the mouse, tick **Quicker mouse** in the same window. It is made for mice that send 500 or more
   reports a second, as most gaming mice do. With a mouse of 125 reports nothing changes. If the camera shakes with it, take the tick off.
