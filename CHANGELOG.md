@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.19.0
 
 - **Rest mode when you finish playing.** Quit ConsoleShift or close its window while connected, and it asks whether to put the PS5 in rest mode too.
   The app quits when the PS5 has got the command. If it cannot be reached, the app stays open and says so. To stop the question, tick
