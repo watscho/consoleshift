@@ -43,6 +43,7 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Screenshots, recording, the last moment | `src/App/App+Capture.m`, `src/Video/Recorder.m`, the ring in `src/Video/Player.m` |
 | Sharing and the lighter copy | `src/App/App+Share.m`, `src/Video/Lighter.m` |
 | Smoothness, timing, decoding, sound | `src/Video/Player.m` |
+| Fill the Screen, full screen without bars | `cutOff` and `syncPixels` in `src/App/App.m`, `toggleFill:` in `src/App/App+Menu.m` |
 | Sharper picture | `src/Video/Sharper.m`, the part `Sharper picture` in `src/Video/Player.m` |
 | Resolution, frame rate, bitrate | `src/Console/Quality.m` |
 | Speed, Balanced, Quality, Custom | `src/App/App+Presets.m` |

@@ -57,6 +57,7 @@ start air        60 'air done'                       --airtest
 start mic        45 'mic done'                       --mictest "$CLIPS/count.h265" "$OUT/mic.png"
 start share      45 'share done'                     --sharetest "$CLIPS/count.h265" "$OUT/share.png"
 start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h265" "$OUT/share-hdr.png" hdr
+start fill       20 'fill done'                      --filltest "$CLIPS/count.h265" "$OUT/fill.png"
 start icon       90 'icon done'                      --icontest "$OUT/icon.png"
 start hint-loss  50 'shown: '                        --hinttest "$CLIPS/count.h265" loss yes "$OUT/hint-loss.png"
 start hint-late  50 'hidden, delay 1.0'              --hinttest "$CLIPS/count.h265" late yes "$OUT/hint-late.png"

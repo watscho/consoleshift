@@ -57,6 +57,8 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 | What you see | What to do |
 |---|---|
 | The picture stutters | Choose a longer delay or **Auto** in the View menu, or raise it little by little with **Custom** there, or 720p in the Quality menu. Connect the PS5 to the router with a cable |
+| Black bars above and below the picture in full screen | Press ⇧⌘F for Fill the Screen. It cuts a little off the left and right |
+| Something at the edge of the game is cut off | Fill the Screen is on. Press ⇧⌘F to see the whole picture |
 | Letters look soft in a large window | Press ⌘E for Sharper Picture. Pressing it again shows the difference |
 | Colours look pale | Choose 1080p without HDR in the Quality menu |
 | Some apps and scenes are black | The PS5 blocks streaming of films and of scenes that a game protects. ConsoleShift cannot change this |

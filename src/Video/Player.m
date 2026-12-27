@@ -648,6 +648,14 @@ static double clockNext(Clock *c, double arr, double step) {
 // are drawn just before their time.
 #define AHEAD 0.15 // seconds before the frame is due
 
+- (void)setFill:(BOOL)fill {
+	_fill = fill;
+	[CATransaction begin];
+	CATransaction.disableActions = YES;
+	_layer.videoGravity = fill ? AVLayerVideoGravityResizeAspectFill : AVLayerVideoGravityResizeAspect;
+	[CATransaction commit];
+}
+
 - (void)setPixels:(CGSize)z {
 	_pixels = z;
 	dispatch_async(_q, ^{ self->_sharper.target = z; });

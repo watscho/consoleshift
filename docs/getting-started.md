@@ -56,6 +56,10 @@ choose the account that the game is running under.
   The scale next to the list sets any other delay from 0.05 to 3 seconds. It is also in the View menu as **Custom** and works while you watch.
 - **Sharper Picture** (⌘E, in the View menu): letters and edges look clearer when the window is larger than the PS5's 1080p. It is not 4K:
   details that the PS5 did not send cannot appear. It takes some work from the Mac's graphics processor, so on battery you may prefer it off.
+- **Fill the Screen** (⇧⌘F, in the View menu): the PS5's picture is wider than the screen of a MacBook, so full screen has a black bar above and below.
+  With this on there are none, and about 5% of the picture is cut off on the left and on the right. The menu says how much it is on your screen. If
+  a map or a counter at the edge of a game gets cut, press ⇧⌘F again. Some games can also move them inwards in their own settings.
+  Screenshots and recordings keep the whole picture. On very wide screens and when two apps share the screen the bars stay.
 - Move the mouse over the picture to see the sound and capture buttons.
 
 If the connection is lost, the app connects again by itself.

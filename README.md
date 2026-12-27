@@ -11,6 +11,7 @@ controller, keyboard and mouse back to it. There is no capture card, no HDMI cab
 
 - **Picture:** up to 1080p HDR at 60 frames per second. The PS5 does not stream 4K to it, [here is why](docs/architecture.md#what-we-learned-about-the-ps5).
 - **Sharper picture:** clearer letters and edges when 1080p is enlarged to the size of your screen.
+- **Full screen without black bars** on a MacBook, if you like: the picture fills the screen and loses a little on the left and right.
 - **Delay of your choice:** 0.15 seconds to start with, or anything from none to 3 seconds, which hides Wi-Fi glitches. **Auto** finds the
   shortest one your network allows.
 - **Speed, Balanced or Quality:** one choice sets the picture and the delay together. Your own settings are kept as Custom.

@@ -43,6 +43,9 @@
 	}
 	NSMenu *v = add(@"View");
 	[v addItemWithTitle:@"Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+	NSMenuItem *fi = [v addItemWithTitle:@"Fill the Screen" action:@selector(toggleFill:) keyEquivalent:@"f"];
+	fi.target = self;
+	fi.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
 	NSMenuItem *mw = [v addItemWithTitle:@"Mini Window" action:@selector(toggleMini:) keyEquivalent:@"p"];
 	mw.target = self;
 	mw.subtitle = @"Stays on top of other windows";
@@ -153,6 +156,10 @@
 	if (i.action == @selector(toggleIcon:)) i.state = self.icon != nil;
 	if (i.action == @selector(toggleTyping:)) i.state = [self canType];
 	if (i.action == @selector(toggleSharp:)) i.state = self.player.sharp;
+	if (i.action == @selector(toggleFill:)) {
+		i.state = [NSUserDefaults.standardUserDefaults boolForKey:@"fill"];
+		i.subtitle = [self fillText:[self wholeScreen]];
+	}
 	if (i.action == @selector(pickProfile:)) i.state = [i.representedObject isEqual:self.keys.profile];
 	if (i.action == @selector(addAccount:)) return !atomic_load(&gRunning);
 	if (i.action == @selector(screenshot:)) return [self canCapture];
@@ -226,6 +233,32 @@
 	[self useSharp:on];
 	[self syncPreset];
 	if ([self canCapture]) [self toast:on ? @"Sharper picture on" : @"Sharper picture off"];
+}
+
+- (CGSize)wholeScreen { // what the window gets in full screen: not the strip with the camera
+	NSScreen *s = self.win.screen ?: NSScreen.mainScreen;
+	return CGSizeMake(s.frame.size.width, s.frame.size.height - s.safeAreaInsets.top);
+}
+
+- (NSString *)fillText:(CGSize)z {
+	double cut = cutOff(z);
+	if (cut < 0.01) return @"The picture has the shape of this screen, there are no bars";
+	if (cut > CUT) return @"This screen has a very different shape, so the bars stay";
+	return [NSString stringWithFormat:@"No black bars in full screen, %.0f%% is cut off %@", cut * 50,
+	                                  z.width / z.height > SHAPE ? @"top and bottom" : @"left and right"];
+}
+
+- (void)toggleFill:(id)x {
+	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
+	BOOL on = ![u boolForKey:@"fill"], full = (self.win.styleMask & NSWindowStyleMaskFullScreen) && !self.mini;
+	[u setBool:on forKey:@"fill"];
+	[self syncPixels];
+	LogLine(@"fill the screen: %d, now %d", on, self.player.fill);
+	if (![self canCapture]) return;
+	if (on && cutOff(full ? self.picture.bounds.size : [self wholeScreen]) > CUT)
+		return [self toast:@"The bars stay on a screen of this shape"];
+	[self toast:on ? (full ? @"The picture fills the screen" : @"Full screen will have no black bars")
+	               : (full ? @"The whole picture" : @"Full screen will show the whole picture")];
 }
 
 - (void)useSharp:(BOOL)on {

@@ -38,7 +38,8 @@ typedef struct {
 @property (nonatomic) double delay;    // seconds behind the console; can be changed while playing
 @property (nonatomic) double startFps; // expected frame rate until the real one is measured
 @property (atomic) BOOL sharp;         // enlarge the picture ourselves, with sharper edges; begins and ends at a keyframe
-@property (nonatomic) CGSize pixels;   // the size of the picture's place on screen
+@property (nonatomic) CGSize pixels;   // how big the whole picture is on screen, with what is cut off
+@property (nonatomic) BOOL fill;       // cut two sides off instead of leaving bars; main thread
 - (void)setVolume:(float)v muted:(BOOL)m;
 - (void)playOn:(NSString *)uid;                      // the UID of a sound device; nil: wherever macOS sends the sound
 @property (nonatomic, copy) void (^onNoSound)(void); // that device does not play, so the sound went back to where macOS sends it

@@ -5,6 +5,7 @@
 | Keys | What they do |
 |---|---|
 | ⌘F | Full screen |
+| ⇧⌘F | Fill the screen: no black bars in full screen, and back |
 | ⌘P | Mini window on top of other apps, and back |
 | ⌘E | Sharper picture |
 | ⌘I | Connection numbers in the corner of the picture |

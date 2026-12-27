@@ -33,7 +33,10 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
    With **Auto** the app moves the delay itself, see `autoDelay` in `Timing.m`. Every 5 seconds the player says which delay would have shown 99 of
    100 frames in time, and the third worst of the last eight answers counts, so two pauses in 40 seconds change nothing. On made-up networks 95 of
    100 was not enough: Auto went down to 0.05 with up to 1% of frames late on good Wi-Fi, against 0.2% or less with 99.
-6. **Screen.** `AVSampleBufferDisplayLayer` decodes on the Mac's video chip, HDR included.
+6. **Screen.** `AVSampleBufferDisplayLayer` decodes on the Mac's video chip, HDR included. **Fill the Screen** only changes how this layer fits the
+   picture in, so it works on a still picture too. The sharper picture is then enlarged with what is cut off, on a MacBook that is about 25% more
+   pixels. `syncPixels` in `App.m` decides by the shape of the place: up to 16% may be lost (`CUT`), which is enough for 16:10 and 3:2. In a window and
+   in the mini window the shape is that of the picture, so nothing is cut there.
 7. **Sharper picture**, when it is on. `Sharper` decodes the frame itself, enlarges the brightness with a Lanczos filter, sharpens the edges with Metal
    and hands the finished frame to the same layer. The layer cannot change from compressed to finished frames in the middle, so the switch
    happens at a keyframe. A finished frame is large, so frames wait compressed and are drawn 0.15 seconds before their time. If it cannot work,

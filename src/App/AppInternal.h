@@ -40,6 +40,10 @@ NSString *momentName(int seconds); // "30 Seconds", "Minute"
 NSString *firstSentence(NSString *s);
 NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 
+#define SHAPE (16 / 9.0) // of every picture the PS5 sends
+#define CUT 0.16         // the most that Fill the Screen takes: enough for 16:10 and 3:2, too little for half a screen or a very wide one
+double cutOff(CGSize place);
+
 @interface App () {
   @package
 	// adding an account
@@ -123,12 +127,15 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	NSInteger _micMay;                    // the answer of macOS about the microphone
 }
 - (NSTextField *)label:(NSString *)s size:(CGFloat)sz;
+- (void)syncPixels;
 @end
 
 // App+Menu.m: the menu bar and the quality choice
 @interface App (Menu)
 - (void)buildMenu;
 - (void)toggleSharp:(id)x;
+- (void)toggleFill:(id)x;
+- (NSString *)fillText:(CGSize)screen;
 - (void)useSharp:(BOOL)on;
 - (void)pickQuality:(NSMenuItem *)i;
 - (void)pickPopup:(NSPopUpButton *)b;

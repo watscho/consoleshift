@@ -509,6 +509,12 @@ int selfTestCommand(int argc, const char **argv) {
 		[self sharptest:args[2] out:args[3]];
 		return YES;
 	}
+	if ([args containsObject:@"--filltest"]) {
+		self.home.hidden = YES;
+		win.level = NSFloatingWindowLevel; // see --sharptest
+		[self filltest:args[2] out:args[3]];
+		return YES;
+	}
 	if ([args containsObject:@"--sharetest"]) {
 		self.home.hidden = YES;
 		[win makeKeyAndOrderFront:nil];
@@ -5997,6 +6003,21 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		main(^{ [self.win setContentSize:NSMakeSize(1000, 562)]; });
 		usleep(400000);
 		look(@"another window size", 1, YES, 70);
+		main(^{
+			self.win.contentResizeIncrements = NSMakeSize(1, 1); // any shape, as in full screen
+			[self.win setContentSize:NSMakeSize(1120, 700)];
+			[self toggleFill:nil];
+		});
+		usleep(400000);
+		look(@"filling a place of 16:10: enlarged with what is cut off", 1, YES, 70);
+		main(^{
+			CGSize z = self.player.pixels, v = [self.picture convertRectToBacking:self.picture.bounds].size;
+			if (z.width < v.width * 1.1 || z.height != v.height) bad = YES, printf("FAIL not enlarged beyond the window\n");
+			[self toggleFill:nil];
+			self.win.contentAspectRatio = NSMakeSize(16, 9);
+			[self.win setContentSize:NSMakeSize(1000, 562)];
+		});
+		usleep(400000);
 		main(^{ [self toggleMini:nil]; });
 		usleep(400000);
 		look(@"the mini window needs no enlarging", 1, YES, 70);
@@ -6009,6 +6030,134 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		fflush(stdout);
 		exit(bad);
 	}];
+}
+
+// Fill the Screen: which places get filled, and in a window of 16:10 what is really on screen. That needs a window one can see, so it is a
+// small one in the corner, and with CONSOLESHIFT_QUIET it is left out.
+- (void)filltest:(NSString *)file out:(NSString *)png {
+	__block BOOL bad = NO;
+	void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL ok) {
+		bad |= !ok;
+		printf("%s %s\n", ok ? "ok  " : "FAIL", n.UTF8String);
+		fflush(stdout);
+	};
+	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
+	[u removeObjectForKey:@"fill"];
+	NSWindow *w = self.win;
+	w.contentResizeIncrements = NSMakeSize(1, 1); // any shape, as in full screen
+	w.minSize = NSMakeSize(100, 100);
+	BOOL (^fills)(double, double) = ^(double x, double y) {
+		[w setContentSize:NSMakeSize(x, y)];
+		[w.contentView layoutSubtreeIfNeeded];
+		CGSize v = [self.picture convertRectToBacking:self.picture.bounds].size, z = self.player.pixels;
+		BOOL fill = [self.player.layer.videoGravity isEqual:AVLayerVideoGravityResizeAspectFill];
+		if (fill != self.player.fill || fabs(v.width / v.height - x / y) > 0.01) want(@"the window and the player agree", NO);
+		if (fill ? fabs(z.width / z.height - SHAPE) > 0.01 || z.width < v.width || z.height < v.height : !CGSizeEqualToSize(z, v))
+			want([NSString stringWithFormat:@"the size of the picture, %.0f x %.0f in %.0f x %.0f", z.width, z.height, v.width, v.height],
+			     NO);
+		return fill;
+	};
+	want(@"off at the start: the whole picture everywhere", !fills(900, 565) && !fills(800, 450));
+	NSMenuItem *item = nil;
+	for (NSMenuItem *m in NSApp.mainMenu.itemArray)
+		for (NSMenuItem *i in m.submenu.itemArray)
+			if (i.action == @selector(toggleFill:)) item = i;
+	[self validateMenuItem:item];
+	want([NSString stringWithFormat:@"in the menu: %@, %@", item.title, item.subtitle], item && !item.state && item.subtitle.length);
+	[w setContentSize:NSMakeSize(900, 565)];
+	[NSApp sendAction:item.action to:item.target from:item];
+	[self validateMenuItem:item];
+	want(@"the menu switches it on, at once and for the next time", item.state && self.player.fill && [u boolForKey:@"fill"]);
+	want(@"it fills 16:10, 3:2 and the shape of a MacBook below its camera", fills(800, 500) && fills(750, 500) && fills(900, 565));
+	want(@"not half a screen, 4:3 or a very wide one", !fills(450, 565) && !fills(800, 600) && !fills(1050, 450));
+	want(@"a window of the picture's shape loses nothing", fills(800, 450) && cutOff(NSMakeSize(800, 450)) < 0.001);
+	NSString *mac = [self fillText:CGSizeMake(1800, 1131)], *same = [self fillText:CGSizeMake(1920, 1080)],
+	         *wide = [self fillText:CGSizeMake(3440, 1440)], *flat = [self fillText:CGSizeMake(2000, 1000)];
+	want([NSString stringWithFormat:@"on a MacBook: %@", mac], [mac hasSuffix:@"5% is cut off left and right"]);
+	want([NSString stringWithFormat:@"16:9: %@", same], [same containsString:@"no bars"]);
+	want([NSString stringWithFormat:@"21:9: %@", wide], [wide containsString:@"bars stay"]);
+	want([NSString stringWithFormat:@"2:1: %@", flat], [flat hasSuffix:@"6% is cut off top and bottom"]);
+	if (getenv("CONSOLESHIFT_QUIET")) {
+		printf("note what is on screen was not looked at, that needs a window one can see\nfill done\n");
+		fflush(stdout);
+		exit(bad);
+	}
+	fills(672, 420); // the views inside keep it from getting much smaller
+	[w setFrameOrigin:w.screen ? w.screen.visibleFrame.origin : NSZeroPoint];
+	[w orderFrontRegardless];
+	NSData *d = [NSData dataWithContentsOfFile:file];
+	const uint8_t *p = d.bytes;
+	[self.player reset];
+	[self.player setHEVC:YES hdr:NO];
+	size_t last = SIZE_MAX;
+	int n = 0;
+	for (size_t i = 0; i + 5 < d.length && n < 30; i++)
+		if (!p[i] && !p[i + 1] && !p[i + 2] && p[i + 3] == 1 && ((p[i + 4] >> 1) & 0x3f) == 35) {
+			if (last != SIZE_MAX) [self.player pushVideo:p + last size:i - last index:n++];
+			last = i;
+			i += 4;
+		}
+	// how far the window is from the frame drawn with bars, and from the same frame drawn over all of it
+	void (^far)(NSString *, double *, double *) = ^(NSString *path, double *bars, double *full) {
+		[self miniReport:"fill" png:path];
+		NSBitmapImageRep *shot = [NSBitmapImageRep imageRepWithData:[NSData dataWithContentsOfFile:path]],
+		                 *frame = [NSBitmapImageRep imageRepWithData:[self.player png]];
+		size_t W = 400, H = 250;
+		CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+		NSMutableData *px[3];
+		for (int k = 0; k < 3; k++) {
+			px[k] = [NSMutableData dataWithLength:W * H * 4];
+			CGContextRef c = CGBitmapContextCreate(px[k].mutableBytes, W, H, 8, W * 4, rgb, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+			CGContextSetInterpolationQuality(c, kCGInterpolationHigh);
+			double x = k == 2 ? H * SHAPE : W, y = k == 2 ? H : W / SHAPE;
+			if (k)
+				CGContextDrawImage(c, CGRectMake((W - x) / 2, (H - y) / 2, x, y), frame.CGImage);
+			else // the title bar is above the picture
+				CGContextDrawImage(c, CGRectMake(0, 0, W, (double)W * shot.pixelsHigh / shot.pixelsWide), shot.CGImage);
+			CGContextRelease(c);
+		}
+		CGColorSpaceRelease(rgb);
+		for (int k = 1; k < 3; k++) {
+			const uint8_t *a = px[0].bytes, *b = px[k].bytes;
+			double sum = 0;
+			int all = 0;
+			for (size_t y = 4; y < H - 24; y++) // without the round corners
+				for (size_t x = 4; x < W - 4; x++, all += 3)
+					for (int j = 0; j < 3; j++) sum += abs(a[(y * W + x) * 4 + j] - b[(y * W + x) * 4 + j]);
+			*(k == 1 ? bars : full) = sum / all;
+		}
+	};
+	[NSTimer
+	    scheduledTimerWithTimeInterval:1.5
+	                           repeats:NO
+	                             block:^(NSTimer *t) {
+		                             if (!self.player.shownSize.width) want(@"there is a picture", NO), exit(1);
+		                             __block double bars = 0, full = 0;
+		                             far(png, &bars, &full);
+		                             want([NSString stringWithFormat:
+		                                                @"on screen it fills the window: %.1f away from that, %.1f from one with bars",
+		                                                full, bars],
+		                                  full * 3 < bars);
+		                             [self toggleFill:nil];
+		                             self.badge.hidden = YES;
+		                             [NSTimer
+		                                 scheduledTimerWithTimeInterval:0.5
+		                                                        repeats:NO
+		                                                          block:^(NSTimer *t) {
+			                                                          far([png stringByReplacingOccurrencesOfString:@".png"
+			                                                                                             withString:@"-bars.png"],
+			                                                              &bars, &full);
+			                                                          want(
+			                                                              [NSString
+			                                                                  stringWithFormat:@"switched off, the bars are back at once: "
+			                                                                                   @"%.1f away from that, %.1f from a full one",
+			                                                                                   bars, full],
+			                                                              bars * 3 < full);
+			                                                          printf("fill done\n");
+			                                                          fflush(stdout);
+			                                                          exit(bad);
+		                                                          }];
+	                             }];
 }
 
 // How long a moment is kept, then the way of a clip and a screenshot to the share menu. The menu itself stays closed.
@@ -6387,10 +6536,16 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 					}
 					if (i == 260) {
 						[self miniReport:"after double click" png:name(@"-big.png")];
+						[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"fill"];
 						[self.win toggleFullScreen:nil];
 					}
 					if (i == 380) {
 						[self miniReport:"full screen" png:nil];
+						CGSize z = self.picture.bounds.size;
+						BOOL shape = cutOff(z) <= CUT;
+						printf("%s full screen of %.0f x %.0f: %s\n", self.player.fill == shape ? "ok  " : "FAIL", z.width, z.height,
+						       self.player.fill ? "filled" : "with bars");
+						[NSUserDefaults.standardUserDefaults removeObjectForKey:@"fill"];
 						[self toggleMini:nil];
 					}
 					if (i == 520) [self miniReport:"mini from full screen" png:nil];
