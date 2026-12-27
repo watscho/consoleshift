@@ -89,6 +89,10 @@ IOReturn (^gPadHears)(NSData *);
 	_say.left[0] = _say.right[0] = 5; // free
 	return self;
 }
+@synthesize on = _on, awake = _awake;
+- (double)least {
+	return 0.05;
+}
 - (Say *)say {
 	return &_say;
 }

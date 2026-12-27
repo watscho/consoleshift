@@ -55,7 +55,8 @@
 - (NSString *)feelText { // under the switch in the menu
 	AudioObjectID d = padSound();
 	if (!self.pad.isDualSense || !self.pad.feedback) return nil;
-	if (!d) return @"Finer with a USB cable";
+	if (self.pad.air) return @"Over Bluetooth, as the PS5 sends it";
+	if (!d) return @"Finer in full screen or with a USB cable";
 	if (atomic_load(&gLive) && !self.pad.cable) return nil; // it did not work, the log tells why
 	return quieter(d, 3) < -6 ? @"Over the cable. The controller's volume in macOS is low" : @"Over the cable, as the PS5 sends it";
 }

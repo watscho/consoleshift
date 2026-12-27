@@ -1,4 +1,5 @@
 #import "Gamepad.h"
+#import "Air.h"
 #import "Cable.h"
 #import "Devices.h"
 #import <CoreHaptics/CoreHaptics.h>
@@ -7,7 +8,6 @@
 
 #define PAD_W 1920 // touchpad in PS5 points
 #define PAD_H 1080
-#define LEAST 0.05                   // seconds the signal waits at least: in a shorter time the network leaves holes in it
 static const uint8_t FREE[11] = {5}; // a trigger without an effect
 
 static uint32_t le32(const uint8_t *b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
@@ -91,7 +91,7 @@ int gSenses;
 #endif
 
 @interface Gamepad ()
-@property (atomic) BOOL cable;
+@property (atomic) BOOL cable, air, quick; // quick: its Bluetooth is fast enough for the signal, see `heard:`
 @end
 @implementation Gamepad {
 	dispatch_queue_t _q, _fq; // input; vibration and triggers are separate so that their slow calls do not hold up the buttons
@@ -104,6 +104,8 @@ int gSenses;
 	ChiakiAccelNewZero _zero, _real;
 	int _motionLogs;
 	double _motionT;
+	int _heardN;
+	double _heardT;
 	int8_t _touch[2];
 	CHHapticEngine *_eng[2];
 	id<CHHapticPatternPlayer> _play[2];
@@ -122,11 +124,14 @@ int gSenses;
 	float _felt[2], _most;
 	int _feltN;
 	Cable *_cable;
+	Air *_air;
+	id<Direct> _way;     // the one of them in use, nil: everything goes through macOS
+	double _signalT;     // when the vibration that came as a signal was not silent last
 	uint8_t _raw[2][11]; // trigger effects as they came
 	BOOL _in;            // same as _live, but for the queue of the effects
 	int _wave, _looks;   // vibration that still waits belongs to an earlier wave: drop it. _looks: the same for `look:`, main thread
 }
-@synthesize current = _current, cable = _wired;
+@synthesize current = _current, cable = _wired, air = _radio;
 
 - (instancetype)init {
 	self = [super init];
@@ -145,6 +150,9 @@ int gSenses;
 		if (me.log) me.log(s);
 	};
 	_cable.onGone = ^{ dispatch_async(dispatch_get_main_queue(), ^{ [me plugged]; }); };
+	_air = [[Air alloc] initOn:_fq say:_cable.say];
+	_air.log = _cable.log;
+	_air.onGone = _cable.onGone;
 	return self;
 }
 - (void)clear {
@@ -191,6 +199,10 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 
 - (void)attach:(GCController *)c {
 	if (!c.extendedGamepad || c == self.current) return;
+#ifdef CONSOLESHIFT_TESTS
+	// a real one that is connected would take the place of the made-up one, and vibrate
+	if (gInPad != kAudioObjectSystemObject && !c.snapshot && ![c isKindOfClass:NSClassFromString(@"FakePad")]) return;
+#endif
 	if (self.current) [self letGo:self.current];
 	c.handlerQueue = _q;
 	__weak Gamepad *me = self;
@@ -206,7 +218,9 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 	dispatch_sync(_q, ^{
 		self->_current = c;
 		[self clear];
-		self->_motionLogs = 0;
+		self->_motionLogs = self->_heardN = 0;
+		self->_heardT = CACurrentMediaTime();
+		self.quick = NO;
 	});
 	dispatch_async(_fq, ^{
 		self->_noHaptics = NO;
@@ -260,29 +274,36 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 	if (gSenses) senses = gSenses;
 #endif
 	// one can lie there and charge while the user plays with another
-	BOOL mine = isSense(c) && (senses < 2 || !c.battery || c.battery.batteryState != GCDeviceBatteryStateDischarging);
+	BOOL drains = c.battery && c.battery.batteryState == GCDeviceBatteryStateDischarging;
+	BOOL mine = isSense(c) && (senses < 2 || !drains), air = isSense(c) && self.quick && (senses < 2 || drains);
 	dispatch_async(_fq, ^{
-		if ([self wire:mine] || !more || !self->_in || !padSound()) return;
+		[self wire:mine air:air];
+		if (self->_cable.on || !more || !self->_in || (!padSound() && (!air || self->_way))) return;
 		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self look:more - 1 as:n]; });
 	});
 }
-- (BOOL)wire:(BOOL)mine { // on _fq
-	BOOL was = _cable.on;
-	mine &= _in && self.on && self.feedback;
-	if (was && !(mine && _cable.still)) [_cable close];
-	BOOL is = mine && [_cable open];
-	if (is == was) return is;
-	self.cable = is;
+// mine: the one on the cable is the player's; air: the one on Bluetooth is. The cable comes first
+- (void)wire:(BOOL)mine air:(BOOL)air { // on _fq
+	id<Direct> was = _way;
+	BOOL want = _in && self.on && self.feedback;
+	mine &= want;
+	air &= want;
+	if (_cable.on && !(mine && _cable.still)) [_cable close];
+	BOOL wired = mine && [_cable open];
+	if (_air.on && (wired || !(air && _air.still))) [_air close];
+	_way = wired ? _cable : air && [_air open] ? _air : nil;
+	if (_way == was) return;
+	self.cable = wired;
+	self.air = _way == _air;
 	_wave++;
 	memset(_cable.say->rumble, 0, 2);
-	if (is) [self stopMotors:YES]; // while they run, macOS sends messages of its own
+	if (_way) [self stopMotors:YES]; // while they run, macOS sends messages of its own
 	[self light];
 	[self triggers];
-	if (is)
+	if (wired)
 		dispatch_async(dispatch_get_main_queue(), ^{
 			if (self.onCable) self.onCable();
 		});
-	return is;
 }
 
 #pragma mark Input
@@ -337,10 +358,25 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 	else
 		chiaki_controller_state_set_touch_pos(&_st, _touch[i], px, py);
 }
+// How often a controller reports shows how fast its Bluetooth is: 67 times a second, or 133 while macOS has its Game Mode on, that is in
+// full screen. The signal needs a message every 21 ms. The slow one takes 30 for each, so they would wait in a row, up to 0.3 s
+- (void)heard:(double)now { // on _q
+	_heardN++;
+	if (now - _heardT < 0.5) return;
+	double often = _heardN / (now - _heardT);
+	_heardN = 0;
+	_heardT = now;
+	BOOL quick = often > (self.quick ? 90 : 110);
+	if (quick == self.quick) return;
+	self.quick = quick;
+	if (self.log) self.log([NSString stringWithFormat:@"the controller reports %.0f times a second", often]);
+	dispatch_async(dispatch_get_main_queue(), ^{ [self plugged]; });
+}
 - (void)motion:(GCMotion *)m {
 	GCRotationRate r = m.rotationRate;
 	GCAcceleration a = m.acceleration;
 	double now = CACurrentMediaTime(); // axes as in SDL, which chiaki-ng itself uses
+	[self heard:now];
 	float gx = r.x, gy = r.z, gz = -r.y, ax = -a.x, ay = -a.y, az = -a.z;
 	chiaki_accel_new_zero_set_active(&_real, ax, ay, az, true);
 	chiaki_orientation_tracker_update(&_tr, gx, gy, gz, ax, ay, az, &_zero, false, (uint32_t)(uint64_t)(now * 1e6));
@@ -424,7 +460,7 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 		self->_scale = self->_trigScale = 1;
 		self->_cable.say->lit = NO;
 		self->_cable.say->weaker = 0;
-		[self wire:NO];
+		[self wire:NO air:NO];
 		self->_carGen++;
 		self->_carNext = -1;
 		self->_triT = 0;
@@ -456,10 +492,13 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 		case CHIAKI_EVENT_RUMBLE: {
 			dispatch_async(_fq, ^{
 				[self feel:x.rumble.left / 255.f and:x.rumble.right / 255.f];
+				double came = CACurrentMediaTime();
 				[self later:0
 				         do:^{
-					         [self level:x.rumble.left / 255.f side:0];
-					         [self level:x.rumble.right / 255.f side:1];
+					         // next to a signal this is only its copy for simpler controllers, and it would switch the signal off
+					         BOOL copy = self->_way == self->_air && self->_signalT > came - 0.25;
+					         [self level:copy ? 0 : x.rumble.left / 255.f side:0];
+					         [self level:copy ? 0 : x.rumble.right / 255.f side:1];
 				         }];
 			});
 			break;
@@ -488,7 +527,7 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 					self->_trigScale = k;
 				float t = self->_trigScale, h = self->_scale; // the numbers are the ones of chiaki-ng
 				self->_cable.say->weaker = (t < 0.5f ? 0x90 : t < 1 ? 0x60 : 0) | (h < 0.5f ? 3 : h < 1 ? 2 : 0);
-				if (self->_cable.on) [self triggers];
+				if (self->_way) [self triggers];
 			});
 			break;
 		}
@@ -529,22 +568,31 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 			if (wave == self->_wave) b();
 		});
 }
-// PS5 games send vibration as sound: 3000 Hz, two channels, left and right motor. Over a cable it goes to the controller as it is. Through
-// macOS a motor only knows how strong it is, so there we take the loudness of every 30 ms.
+// PS5 games send vibration as sound: 3000 Hz, two channels, left and right motor. To a DualSense it goes as it is. Through macOS a motor
+// only knows how strong it is, so there we take the loudness of every 30 ms.
 - (void)haptics:(const uint8_t *)buf size:(size_t)n {
 	double now = CACurrentMediaTime();
 	int pairs = (int)n / 4;
 	if (!pairs) return;
 	NSData *d = [NSData dataWithBytes:buf length:pairs * 4];
 	dispatch_async(_fq, ^{
-		if (self->_cable.on && self->_scale > 0)
-			[self->_cable feel:d.bytes pairs:pairs came:now delay:MAX(self.behind ? self.behind() : 0, LEAST)];
-		for (int i = 0; i < 2; i++) self->_acc[i] += hapticLevel(d.bytes, pairs, i);
+		if (self->_way && self->_scale > 0)
+			[self->_way feel:d.bytes pairs:pairs came:now delay:MAX(self.behind ? self.behind() : 0, self->_way.least)];
+		for (int i = 0; i < 2; i++) {
+			float v = hapticLevel(d.bytes, pairs, i);
+			self->_acc[i] += v;
+			if (v > 0) self->_signalT = now;
+		}
+		uint8_t *plain = self->_cable.say->rumble;
+		if (self->_signalT == now && self->_air.on && (plain[0] || plain[1])) {
+			memset(plain, 0, 2);
+			[self->_air tell];
+		}
 		if (++self->_accN < 3) return;
 		float l = self->_acc[0] / 3, r = self->_acc[1] / 3;
 		self->_acc[0] = self->_acc[1] = self->_accN = 0;
 		[self feel:l and:r];
-		if (!self->_cable.on) [self later:0.03 do:^{ [self levels:l and:r]; }];
+		if (!self->_way) [self later:0.03 do:^{ [self levels:l and:r]; }];
 	});
 }
 - (void)levels:(float)l and:(float)r { // on _fq
@@ -656,9 +704,9 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 }
 - (void)level:(float)v side:(int)i { // on _fq, always the left one first
 	GCController *c = self.current;
-	if (_cable.on) {
+	if (_way) {
 		_cable.say->rumble[i] = self.may && _scale > 0 ? lroundf(v * 255) : 0;
-		if (i) [_cable tell];
+		if (i) [_way tell];
 		return;
 	}
 	v = self.may ? MIN(v * _scale, 1) : 0;
@@ -707,8 +755,8 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 	});
 }
 - (void)light { // on _fq
-	if (_cable.on)
-		[_cable tell];
+	if (_way)
+		[_way tell];
 	else if (_light)
 		self.current.light.color = _light;
 }
@@ -716,9 +764,9 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 	BOOL ok = self.may;
 	memcpy(_cable.say->left, ok && _trigScale > 0 ? _raw[0] : FREE, 11);
 	memcpy(_cable.say->right, ok && _trigScale > 0 ? _raw[1] : FREE, 11);
-	_cable.awake = ok;
-	if (_cable.on) {
-		[_cable tell];
+	_cable.awake = _air.awake = ok;
+	if (_way) {
+		[_way tell];
 		return;
 	}
 	GCExtendedGamepad *g = self.current.extendedGamepad;
@@ -758,9 +806,9 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 		memcpy(s->left, FREE, 11);
 		memcpy(s->right, FREE, 11);
 		memset(s->rumble, 0, 2);
-		self->_cable.awake = NO;
-		if (self->_cable.on) {
-			[self->_cable tell];
+		self->_cable.awake = self->_air.awake = NO;
+		if (self->_way) {
+			[self->_way tell];
 			return;
 		}
 		GCExtendedGamepad *g = c.extendedGamepad;
@@ -775,6 +823,9 @@ static BOOL isSense(GCController *c) { return [c.extendedGamepad isKindOfClass:G
 		dispatch_async(_fq, b);
 }
 #ifdef CONSOLESHIFT_TESTS
+- (void)report:(double)now {
+	dispatch_async(_q, ^{ [self heard:now]; });
+}
 - (NSArray<NSNumber *> *)cableState {
 	__block NSArray *a;
 	dispatch_sync(_fq, ^{ a = self->_cable.state; });

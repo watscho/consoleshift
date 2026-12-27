@@ -82,6 +82,9 @@ python3 /path/to/nanopb/generator/nanopb_generator.py takion.pb
   in the messages to this controller: `SDL_hidapi_ps5.c` in SDL and
   [`hid-playstation.c`](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-playstation.c) in Linux (GPL-2.0-or-later). The four numbers for
   weaker vibration and triggers are the ones of chiaki-ng.
+- `src/Input/Air.m` was written after reading [a change proposed for chiaki-ng](https://github.com/chiaki-ng/chiaki-ng/pull/858) (AGPL-3.0), which found
+  out how macOS sends vibration to a DualSense over Bluetooth, and which names [DS5Dongle](https://github.com/awalol/DS5Dongle) as the source of the
+  layout of that message. The wrapping of the other messages and the checksum were read in the same two files of SDL and Linux.
 
 ## Made for this project
 

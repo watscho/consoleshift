@@ -10,7 +10,7 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
 | `src/App/` | The window, menus and the course of a session. One `App` object split into categories, one file per topic |
 | `src/Console/` | Finding and waking the PS5, stored accounts, quality settings, the way to the router |
 | `src/Video/` | `Player` shows the stream with a delay, `Sharper` enlarges it, `Recorder` writes it to files |
-| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Cable` (a DualSense on a USB cable), `Feel` (its vibration waits there for its moment), `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it), `Shortcuts` (switches off those of macOS during a game) |
+| `src/Input/` | `Mic` (the microphone), `Gamepad`, `Cable` (a DualSense on a USB cable), `Air` (one on Bluetooth), `Feel` (its vibration waits there for its moment), `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it), `Shortcuts` (switches off those of macOS during a game) |
 | `src/Support/` | The log, `Devices` (speakers and microphones of the Mac) and stand-ins for the internet part of chiaki-ng |
 | `resources/` | Info.plist, the icon, licences of OpenSSL and Opus |
 | `scripts/` | Everything `make` calls, and the drawings |
@@ -100,8 +100,8 @@ devices, because it can take the game out of the voice only if it knows where th
 change of device throws that away. So it keeps what has not been played yet and hands it over again, see `soundAgain`.
 
 **Vibration.** PS5 games send it as sound: 3000 pairs of numbers a second, one number for each handle, a piece every 10 ms without a number or a time.
-macOS only lets an app say how strong a motor is, so `Gamepad` takes the loudness of every 30 ms. It is felt when the frame of that moment is
-shown. The effects of the triggers do not wait, they answer the finger.
+macOS only lets an app say how strong a motor is, so for other controllers `Gamepad` takes the loudness of every 30 ms. It is felt when the frame of
+that moment is shown. The effects of the triggers do not wait, they answer the finger.
 
 A DualSense on a USB cable is also a sound device with four channels at 48,000 Hz: two for its speaker or headphones, two for the handles. `Cable`
 plays the signal straight into the last two, so nothing has to be set in Audio MIDI Setup, and the microphone of the device stays off. `Feel` keeps the
@@ -114,8 +114,29 @@ message to a DualSense also asks for plain rumble, and then the controller does 
 macOS may send one at any time, so ours are repeated about once a second while the game has the controller. When the session ends, the window goes to
 the back or the cable is pulled out, the controller belongs to macOS again.
 
-`make test ONLY=dualsense` checks this on a real controller on a cable, without a PS5: it plays a tone, and the controller's own motion sensor tells
-whether the handles move. It has not been run with a real one yet.
+Over Bluetooth a DualSense is no sound device, but it takes the same signal in messages, and `Air` sends them. Each holds 64 pairs of numbers, one goes
+out every 21.33 ms by the Mac's clock, and in silence none does. Measured on a real one (firmware 6.30, macOS 27.2, 27 December 2026):
+
+| | In a window | Full screen, Game Mode |
+|---|---|---|
+| The controller reports | 67 times a second | 133 times a second |
+| Bluetooth takes one message in | 30 ms | less than 21.33 ms |
+| Felt after a message, first one | 35 to 75 ms | 53 to 58 ms |
+| The same after a second without a break | about 300 ms, they wait in a row | 55 ms |
+
+So `Air` is used only while the controller reports quickly, see `heard:` in `Gamepad.m`, and otherwise everything goes through macOS. Of many changes to
+triggers and light only the last one goes out, or they would take the time of the signal. `Feel` keeps the signal here too, but it has to leave 50 ms
+ahead and a message is full only when its last pair is there, so it waits at least 0.085 s, over the cable 0.05. Games often send plain rumble next to
+the signal, as a copy for simpler controllers. It would switch the signal off, so over Bluetooth it is left out while there is a signal. The cable comes
+first, and if messages do not go out ten times in a row, everything goes through macOS again.
+
+Never send the controller a longer message to save time. One of 334 bytes with four blocks did not go out, and after it the controller did not answer
+until its reset button was pressed.
+
+`make test ONLY=dualsense` checks this on a real controller, on a cable or on Bluetooth and then in full screen, without a PS5: it plays a tone, and the controller's own motion sensor tells
+whether the handles move. On 27 December 2026 it passed over Bluetooth: with a delay of 100 ms the left handle moved 103 ms after the signal came, and
+a steady tone had no holes. After a message from macOS the vibration was much weaker for a moment and then came back. On a cable it has not been run
+yet.
 
 **Reconnecting.** `-[App view:]` runs sessions one after another until the user leaves. A lost connection is retried, a refusal by the PS5 is
 explained and ends the loop.
@@ -135,6 +156,7 @@ looks, so a Mac that is carried to another network does not search there by itse
 | Video Toolbox and Metal threads | Decoding and drawing inside `Sharper`. Finished frames go back to `player` |
 | `pad`, `pad.fx` | Controller state, vibration and triggers |
 | Thread of the controller's sound device | `play` in `Cable.m`. It takes the vibration from `Feel`: no locks, no memory, no Objective-C |
+| `pad.air` | Messages to a DualSense on Bluetooth, see `Air.m`. One can take several milliseconds |
 | `status` | The PS5 status on the account screen |
 | `mic` | Opening the microphone, packing and sending the voice. The audio thread of macOS only copies samples into a ring |
 

@@ -15,18 +15,22 @@ typedef struct {
 // all: NO leaves the triggers and the light as they are; old: firmware before 2.24
 void sayBytes(uint8_t b[48], const Say *s, BOOL all, BOOL old);
 
-@interface Cable : NSObject // everything on the queue it was made for
-- (instancetype)initOn:(dispatch_queue_t)q;
-@property (nonatomic, copy) void (^log)(NSString *s);
-@property (nonatomic, copy) void (^onGone)(void); // it does not take messages any more
+@protocol Direct <NSObject> // a way to the controller past macOS: this one or Air
 @property (nonatomic, readonly) BOOL on;
-@property (nonatomic, readonly) Say *say; // what the controller is to do. After a change call `tell`
-@property (nonatomic) BOOL awake;         // NO: another program may want the controller now. Nothing is felt and nothing is repeated
-- (BOOL)open;                             // NO: there is no DualSense on a cable, or its sound device is not there yet, or there are two
-- (BOOL)still;                            // the same one is there
+@property (nonatomic, readonly) double least; // seconds the signal waits at least: in a shorter time the network leaves holes in it
+@property (nonatomic) BOOL awake;             // NO: another program may want the controller now. Nothing is felt and nothing is repeated
+- (BOOL)open;                                 // NO: there is no DualSense, or it is not ready yet, or there are two
+- (BOOL)still;                                // the same one is there
 - (void)close;
 - (void)tell;
 - (void)feel:(const int16_t *)pcm pairs:(int)n came:(double)at delay:(double)d;
+@end
+
+@interface Cable : NSObject <Direct> // everything on the queue it was made for
+- (instancetype)initOn:(dispatch_queue_t)q;
+@property (nonatomic, copy) void (^log)(NSString *s);
+@property (nonatomic, copy) void (^onGone)(void); // it does not take messages any more
+@property (nonatomic, readonly) Say *say;         // what the controller is to do. After a change call `tell`
 #ifdef CONSOLESHIFT_TESTS
 extern IOReturn (^gPadHears)(NSData *message); // in place of the controller
 // Since the last time: the strongest value of the four channels and when something was felt first. In all: calls, late pieces, moves

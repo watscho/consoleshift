@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released yet
+
+- **The PS5's own vibration over Bluetooth, in full screen.** Until now that needed a USB cable, and without one ConsoleShift only told the two motors
+  how strong to be. In full screen macOS turns on its Game Mode, and only then Bluetooth is quick enough for the vibration as the PS5 sends it. In a
+  window everything stays as it was
+
 ## 0.16.0
 
 - **Vibration over a USB cable.** The PS5 sends vibration as a kind of sound. With a DualSense on a cable it now goes to the two handles as it is,

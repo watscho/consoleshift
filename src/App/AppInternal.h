@@ -404,6 +404,7 @@ void closeVoice(void); // before gSession is gone
 - (void)typetest:(NSString *)file out:(NSString *)png;
 - (void)mictest:(NSString *)file out:(NSString *)png;
 - (void)cabletest;
+- (void)airtest;
 - (void)sensetest;
 - (void)hintSides:(NSString *)png;
 - (void)hinttest:(NSString *)file net:(NSString *)net press:(NSString *)press out:(NSString *)png;

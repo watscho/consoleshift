@@ -53,6 +53,7 @@ start hdr        45 'after stop: Recording saved'    --rectest "$CLIPS/ramp.h265
 start typing     45 'typing done'                    --typetest "$CLIPS/count.h265" "$OUT/typing.png"
 start devices    30 'devices done'                   --devicetest
 start cable      60 'cable done'                     --cabletest
+start air        60 'air done'                       --airtest
 start mic        45 'mic done'                       --mictest "$CLIPS/count.h265" "$OUT/mic.png"
 start share      45 'share done'                     --sharetest "$CLIPS/count.h265" "$OUT/share.png"
 start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h265" "$OUT/share-hdr.png" hdr
@@ -65,7 +66,7 @@ wait # the next two count every frame on screen, so each needs the computer for 
 start delay      40 'delay ok'                       --delaytest "$CLIPS/count.h265" 0.15,0.05,0.15,0.05,0.15,0.05,0.15,0.05,0.1,0
 wait
 start sharp      45 'sharp done'                     --sharptest "$CLIPS/count.h265" "$OUT/sharp.png"
-# these run only by their names: a minute of measuring, and a check of a real DualSense on a USB cable
+# these run only by their names: a minute of measuring, and a check of a real DualSense, on a USB cable or over Bluetooth
 [ "$ONLY" != pace ] || start pace 90 'pace ok'       --pacetest "$CLIPS/count.h265" "$OUT/pace.csv"
 [ "$ONLY" != dualsense ] || start dualsense 60 'dualsense ok' --sensetest
 [ ${#NAMES[@]} -gt 0 ] || { echo "No test named \"$ONLY\""; exit 1; }

@@ -24,6 +24,7 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side);   // vibration s
 @property (nonatomic) BOOL front;                   // the game window listens to the controller now
 @property (nonatomic, copy) double (^behind)(void); // seconds from the console to the screen: vibration waits for its frame
 @property (atomic, readonly) BOOL cable;            // the PS5's vibration goes to the DualSense as it is, over a USB cable
+@property (atomic, readonly) BOOL air;              // the same over Bluetooth, only while that is fast enough: in full screen
 @property (nonatomic, copy) void (^onCable)(void);  // from now on; main thread
 - (void)plugged;                                    // something was connected to the Mac or taken away, maybe the cable; main thread
 - (void)start;
@@ -40,5 +41,6 @@ float hapticLevel(const int16_t *pcm, size_t frames, int side);   // vibration s
 #ifdef CONSOLESHIFT_TESTS
 extern int gSenses;                  // as if so many DualSenses were connected, 0: ask macOS
 - (NSArray<NSNumber *> *)cableState; // see Cable, after everything sent so far
+- (void)report:(double)now;          // as if the controller's motion came, at that time
 #endif
 @end
