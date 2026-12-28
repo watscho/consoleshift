@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.20.0
 
 - **Play online, over the internet.** A list next to every account says how ConsoleShift reaches the PS5. Local is the home network, as before. **Online: PSN** plays from
   anywhere: you sign in once on Sony's own page, Sony calls the PS5, also out of rest mode, and the picture comes directly from it. **Online: Home
