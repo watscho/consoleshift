@@ -5959,7 +5959,7 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		play(200, 0);
 		main(^{
 			rows(@"the details: picture and frames", [row(@"Picture") isEqual:@"1920×1080"] && about(@"Frames", 60, 6) &&
-			                                             [row(@"Frames") hasSuffix:@" fps"] && [row(@"Lost") isEqual:@"0"]);
+			                                             [row(@"Frames") hasSuffix:@" fps"] && [row(@"Lost, late") hasPrefix:@"0, "]);
 			rows(@"network", [row(@"Speed") hasSuffix:@" Mbit/s"] && about(@"Between frames", 17, 12) &&
 			                     [row(@"Lost packets") isEqual:@"2.0%"] && [row(@"Round trip") isEqual:@"3.1 ms"] &&
 			                     [row(@"Jitter") hasSuffix:@" ms"]);
@@ -5997,7 +5997,7 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 			rows(@"a stop is told after a second, with its length", [row(@"Frames") isEqual:@"paused"] && orange(@"paused") &&
 			                                                            [row(@"Between frames") containsString:@"longest 1."] &&
 			                                                            [row(@"Between frames") hasSuffix:@" s"]);
-			rows(@"three lost frames, in orange", [row(@"Lost") isEqual:@"3"]);
+			rows(@"three lost frames, in orange", [row(@"Lost, late") hasPrefix:@"3, "] && orange(@"3, "));
 			rows(@"the router answers well: it is the PS5's side", [row(@"Mac to router") isEqual:@"3.0 ms, longest 3.0 ms"] &&
 			                                                           [row(@"Trouble") isEqual:@"on the PS5's side"] &&
 			                                                           orange(@"on the PS5"));
@@ -6558,6 +6558,7 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		main(^{ [self miniReport:"ultra" png:png]; });
 		double wrong = [pl wrongColours];
 		want([NSString stringWithFormat:@"the colours are those of macOS, %.2f of 255 off", wrong], wrong >= 0 && wrong < 1.5);
+		usleep(1000000); // comparing them was a lot of work for the graphics processor
 		asked = 0;
 		drop = 7;
 		look(@"seven frames lost", 1.6, YES, 520);
@@ -6572,14 +6573,14 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 
 		__block NSMutableArray<NSNumber *> *keys = [NSMutableArray new], *mouse = [NSMutableArray new];
 		main(^{ self.keys.captured = YES; });
-		for (int i = 0; i < 60; i++) {
+		for (int i = 0; i < 30; i++) {
 			__block double t0 = 0;
 			sent = 0;
 			main(^{
 				t0 = CACurrentMediaTime();
 				[self.keys press:13 down:!(i % 2)];
 			});
-			usleep(8000);
+			usleep(100000); // quicker ones of the same key are held back, so that a game notices each
 			[keys addObject:@(sent ? sent - t0 : 9)];
 		}
 		for (int i = 0; i < 20; i++) {
@@ -6597,9 +6598,9 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		main(^{ self.keys.captured = NO; });
 		[keys sortUsingSelector:@selector(compare:)];
 		[mouse sortUsingSelector:@selector(compare:)];
-		want([NSString stringWithFormat:@"from a key to the library: %.2f ms, at most %.1f", keys[30].doubleValue * 1000,
-		                                keys[59].doubleValue * 1000],
-		     keys[30].doubleValue < .003);
+		want([NSString stringWithFormat:@"from a key to the library: %.2f ms, at most %.1f", keys[15].doubleValue * 1000,
+		                                keys[29].doubleValue * 1000],
+		     keys[15].doubleValue < .003);
 		want([NSString
 		         stringWithFormat:@"from the mouse: %.1f ms, at most %.1f", mouse[10].doubleValue * 1000, mouse[19].doubleValue * 1000],
 		     mouse[10].doubleValue < .012);

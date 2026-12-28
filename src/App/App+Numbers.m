@@ -134,8 +134,7 @@ static NSString *ms(double sec) {
 	group(@"Video");
 	put(@"Picture", _format ?: @"–", NO);
 	put(@"Frames", stopped ? @"paused" : [NSString stringWithFormat:@"%.0f fps", fps], stopped);
-	put(@"Lost", [NSString stringWithFormat:@"%d", lost], lost > 0);
-	put(@"Late", [NSString stringWithFormat:@"%d", late], late > 0);
+	put(@"Lost, late", [NSString stringWithFormat:@"%d, %d", lost, late], lost || late); // one row, or the smallest window is too small
 	put(@"Decode, draw", isnan(w.decode95) ? @"macOS does it" : [NSString stringWithFormat:@"%@, %@", ms(w.decode95), ms(w.draw95)], NO);
 	group(@"Network");
 	put(@"Speed", speed, NO);

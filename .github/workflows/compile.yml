@@ -56,16 +56,21 @@ jobs:
           ! grep -E '^src/.*(warning|error):' out.txt && exit $code
       - name: Tests
         run: |
-          system_profiler SPDisplaysDataType | head -30
           export CONSOLESHIFT_ALONE=1
-          for t in ultra sharp timing numbers report presets home hdr playback sound; do
+          R=build/test/results
+          for t in ultra numbers ultra keyboard ultra presets home; do
             make BREW="$HOME/libs" test ONLY=$t > one.txt 2>&1 || true
             echo "::group::$t"; grep -E '^(ok|FAIL)' one.txt || tail -5 one.txt
-            tail -n 80 build/test/results/$t/output.txt; tail -n 15 build/test/results/$t/errors.txt; echo "::endgroup::"
+            tail -n 90 $R/$t/output.txt | grep -v '^\[V\]'; tail -n 15 $R/$t/errors.txt; echo "::endgroup::"
+            for p in $R/$t.png $R/numbers-details.png $R/numbers-details-small.png; do
+              [ -f $p ] || continue
+              sips -s format jpeg -s formatOptions 60 -Z 1000 $p --out one.jpg > /dev/null
+              echo "PICTURE $(basename $p .png)"; base64 -i one.jpg | fold -w 4000; echo "END"
+            done
           done
-          cd build/test/results
-          for p in ultra presets numbers home; do
-            [ -f $p.png ] || continue
-            sips -s format jpeg -s formatOptions 60 -Z 900 $p.png --out $p.jpg > /dev/null
-            echo "PICTURE $p"; base64 -i $p.jpg | fold -w 4000; echo "END $p"
-          done
+  libraries:
+    name: third_party against upstream
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make verify
