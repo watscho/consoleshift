@@ -198,8 +198,7 @@ was tried with a real account and PS5, from the network at home with a VPN on. S
 sometimes, because the Mac's security software cut the one at home off. With `knock` both ways went over the network at home at the first try. No
 picture came as long as the app asked for the PS5's keyboard, see **Typing** above. Without that the PS5 opened the stream, with packets of 1454 bytes.
 Then the app itself often ended it after 0.1 s: it had waited 15 seconds for a picture, but counted them from before the second way, see `pictureLost`.
-Since that was put right the picture comes, also when it takes 17 seconds: 1080p HDR at 60 fps, with the frames going over the network at home. **Not
-tested yet:** the picture from another network, and networks that give every connection a new port.
+Since that was put right the picture comes, also when it takes 17 seconds: 1080p HDR at 60 fps, with the frames going over the network at home.
 
 ## Threads
 

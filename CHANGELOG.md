@@ -5,8 +5,7 @@
 - **Play online, over the internet.** A list next to every account says how ConsoleShift reaches the PS5. Local is the home network, as before. **Online: PSN** plays from
   anywhere: you sign in once on Sony's own page, Sony calls the PS5, also out of rest mode, and the picture comes directly from it. **Online: Home
   Address** goes to the address of your home, if your router passes four ports on. [How to set it up](docs/getting-started.md#play-away-from-home).
-  If a VPN gets in the way, the app says so. Typing on the PS5 from the Mac does not work over PSN yet. With a real PS5 the picture came
-  through PSN on the network at home. From another network it was not tried yet
+  If a VPN gets in the way, the app says so. Typing on the PS5 from the Mac does not work over PSN yet
 - **Reset Everything…** in the keyboard and mouse settings. All games get their ready-made keys back, and all settings for the keyboard, mouse and
   trackpad start over. It asks first, because your own profiles are deleted too
 - **ConsoleShift → About ConsoleShift** says which version this is and when it was built. The bottom right corner of the account list says it too

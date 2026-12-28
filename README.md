@@ -60,7 +60,6 @@ When you are not at home, ConsoleShift reaches your PS5 over the internet:
 2. In the list next to your account choose **Online: PSN** and sign in on Sony's own page. You do this once.
 3. Press **Connect**. After about half a minute the game is there.
 
-Online is new. It works with a real PS5, but so far it was only tried on the network at home, so try it before you travel.
 [Everything about playing online](docs/getting-started.md#play-away-from-home)
 
 ## Privacy

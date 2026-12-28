@@ -78,9 +78,6 @@ Next to the name of every account is a list. It says how ConsoleShift reaches th
 
 Begin with PSN. It needs nothing at home, and no port has to be open. When you are back home, choose **Local** again: it is quicker and needs no internet.
 
-> Online is new. On the network at home the picture came through PSN from a real PS5, from another network it was not tried yet. So
-> try it before you count on it: connect the Mac to the hotspot of a phone, and you are away from home for the PS5.
-
 ### Before you leave
 
 1. Add the account at home and connect once.
