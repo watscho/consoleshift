@@ -75,7 +75,7 @@ tried too and gave 0.939: it adds halos to letters. In photographs without fine 
 - `threadBegins` puts the library's threads for receiving, decrypting and controller input before other work.
 
 The round trip comes from the packets the PS5 confirms, about one a second, see change 7 in [THIRD_PARTY.md](../THIRD_PARTY.md). Whether the PS5 waits
-before it confirms one is not known. The `ultra` test plays a clip through all of this. It has not been tried with a real PS5 yet.
+before it confirms one is not known. The `ultra` test plays a clip through all of this.
 
 **Recording** writes the compressed frames straight into an MP4 file, so there is no second encoding and no loss. The last moment is a ring of
 compressed frames in memory, about 50 MB for 30 seconds at the usual 10 to 12 Mbit/s. A file can only start with a keyframe, so the player asks the console
