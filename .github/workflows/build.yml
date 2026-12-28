@@ -2,7 +2,7 @@
 name: Build and test
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -12,8 +12,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    name: Build, tests ${{ matrix.part }}
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: About this Mac
@@ -25,7 +30,7 @@ jobs:
           make 2>&1 | tee build.txt
           ! grep -E '^src/.*(warning|error):' build.txt
       - name: Self-tests
-        run: CONSOLESHIFT_VIRTUAL=1 make test
+        run: CONSOLESHIFT_VIRTUAL=1 CONSOLESHIFT_PART=${{ matrix.part }} make test
       - name: What the failed tests said
         if: always()
         run: |
@@ -37,7 +42,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-results
+          name: test-results-${{ strategy.job-index }}
           path: |
             build/test/results/*.png
             build/test/results/*.csv

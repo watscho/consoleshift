@@ -3,13 +3,14 @@
 # No console, controller or permission is needed. Windows appear for up to two minutes; do not close them. With CONSOLESHIFT_QUIET=1 they are
 # invisible and never take the focus, so somebody can go on using the Mac.
 # With CONSOLESHIFT_VIRTUAL=1 they run one after another and may take longer, for the virtual Macs of GitHub. That takes 16 minutes.
+# CONSOLESHIFT_PART=1/3 runs every third test, beginning with the first, so that three Macs can share them.
 # Every test runs in its own copy of the app with its own settings and home folder, so your accounts are never touched.
 set -uo pipefail
 APP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; ONLY="${2:-}"
 HERE="$(cd "$(dirname "$0")" && pwd)"; CLIPS="$HERE/clips"
 OUT="$(dirname "$HERE")/build/test/results"
 rm -rf "$OUT"; mkdir -p "$OUT"
-NAMES=(); PIDS=()
+NAMES=(); PIDS=(); COUNT=0; PART=${CONSOLESHIFT_PART:-1/1}
 # These watch the time or count frames. On a virtual Mac both are uneven, so there a failure is shown but proves nothing
 TIMED=" keyboard playback report numbers auto cable air share delay sharp ultra "
 [ "$(ioreg -n Root -d1 | grep -c '"CGSSessionScreenIsLocked"=Yes')" = 0 ] || echo "The screen is locked, so tests that count frames on it will fail."
@@ -20,6 +21,7 @@ start() {
 	local name=$1 limit=$2 want=$3; shift 3
 	[ -z "${CONSOLESHIFT_VIRTUAL:-}" ] || limit=$((limit * 2))
 	[ -z "$ONLY" ] || [ "$ONLY" = "$name" ] || return 0
+	[ $((COUNT++ % ${PART#*/})) = $((${PART%/*} - 1)) ] || return 0
 	local dir="$OUT/$name"; mkdir -p "$dir"
 	(
 		"$HERE/isolated.sh" "$name" "$dir/home" "$APP" "$@" >"$dir/output.txt" 2>"$dir/errors.txt" & run=$!
