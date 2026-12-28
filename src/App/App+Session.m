@@ -12,6 +12,8 @@ ChiakiSession gSession;
 dispatch_semaphore_t gQuit;
 ChiakiQuitReason gReason;
 atomic_bool gLive, gConnected, gRunning, gWant, gReopen, gNoVideo, gRest, gRestSent, gStopping;
+atomic_int gAsked;
+int picked(int picture, int fps) { return (picture + 1) * 1000 + fps; }
 static ChiakiOpusDecoder gOpus;
 
 // ---- Callbacks of the protocol library, called on its own threads
@@ -90,6 +92,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 	atomic_store(&gRestSent, false);
 	_mayWake = YES;
 	_wakeFailed = NO;
+	_byPSN = wayOf(acc) == WAY_PSN;
 	_calls = 0;
 	_noUse = nil;
 	_newToken = NO;
@@ -283,6 +286,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 // One session from the search to the disconnect. Returns how many seconds the picture was on.
 - (double)oneSession:(NSDictionary *)k {
 	atomic_store(&gReopen, false);
+	atomic_store(&gAsked, 0);
 	atomic_store(&gConnected, false);
 	atomic_store(&gNoVideo, false);
 	gReason = CHIAKI_QUIT_REASON_NONE;
@@ -311,7 +315,9 @@ NSString *refusal(uint32_t r, NSString *name) {
 	memcpy(ci.regist_key, rk.bytes, 16);
 	memcpy(ci.morning, mo.bytes, 16);
 	if (hole) memcpy(ci.psn_account_id, [k[@"account"] bytes], sizeof ci.psn_account_id);
+	atomic_store(&gReopen, false); // what was chosen on the way here needs no other connection
 	int pic = qGet(@"picture"), fps = qGet(@"fps");
+	atomic_store(&gAsked, picked(pic, fps));
 	unsigned mbit = kPic[pic].mbit;
 	ci.video_profile = (ChiakiConnectVideoProfile){
 	    .width = kPic[pic].w, .height = kPic[pic].h, .max_fps = fps, .bitrate = mbit * 1000, .codec = kPic[pic].codec};
@@ -402,6 +408,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 	chiaki_opus_decoder_fini(&gOpus);
 	double shown = first ? CACurrentMediaTime() - first : 0;
 	atomic_store(&gConnected, false);
+	atomic_store(&gAsked, 0);
 	dispatch_async(dispatch_get_main_queue(), ^{
 		[self endTyping:@"the connection ended"];
 		[self micWithout:20];

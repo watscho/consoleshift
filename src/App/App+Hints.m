@@ -2,6 +2,8 @@
 #import "AppInternal.h"
 #import "Devices.h"
 
+static NSString *const kSlow = @"Reconnecting through PSN takes about a minute.";
+
 @implementation App (Hints)
 
 // No delay brings lost frames back, a lighter stream helps there. Late frames, on the contrary, only need a longer delay.
@@ -100,6 +102,25 @@
 	if (_hintKind >= 3) self.hint.hidden = YES;
 }
 
+// The console changes the picture only with a new connection. Through PSN that takes about a minute, and the game has no controller for so
+// long. So there the user says when. Later: the next connection brings it.
+- (void)renew {
+	if (!atomic_load(&gRunning)) return;
+	if (!_byPSN) {
+		atomic_store(&gReopen, true);
+		return;
+	}
+	int pic = qGet(@"picture"), fps = qGet(@"fps"), asked = atomic_load(&gAsked);
+	if (!asked || asked == picked(pic, fps)) return;
+	_hintKind = 5;
+	[self show:[NSString stringWithFormat:@"%@, %@ needs a new connection", qName(@"picture", pic), qName(@"fps", fps)]
+	      text:kSlow
+	       yes:@"Reconnect Now"
+	        no:@"Later"];
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(endTip) object:nil];
+	[self performSelector:@selector(endTip) withObject:nil afterDelay:15];
+}
+
 - (void)net:(NetWin)w {
 	if (w.age < 8 || !self.home.hidden || atomic_load(&gRest) || atomic_load(&gRestSent))
 		return; // the first seconds after connecting do not count
@@ -169,7 +190,7 @@
 		y = [@"Use " stringByAppendingString:[[dn componentsSeparatedByString:@" ("][0] capitalizedString]];
 	} else if (_hintKind == 1) {
 		t = nl < 3 ? held : [@"The network is losing frames" stringByAppendingString:where ?: @""];
-		d = self.recording ? @"The recording will go on in a new file." : @"The picture will reconnect.";
+		d = _byPSN ? kSlow : self.recording ? @"The recording will go on in a new file." : @"The picture will reconnect.";
 		if (where) d = [NSString stringWithFormat:@"%@ %@", d, [self cure:side]]; // first what the button does
 		y = [NSString stringWithFormat:@"Use %s", kPic[_hintPic].name];
 	} else {
@@ -191,18 +212,24 @@
 		turnUp(padSound(), 4);
 		[self endTip];
 		[self toast:@"Vibration turned up"];
+	} else if (k == 5) {
+		[self endTip];
+		if (atomic_load(&gAsked)) atomic_store(&gReopen, true);
 	} else if (k >= 2) {
 		[self useDelay:@(_hintDelay)];
 		[self toast:@"Delay changed"];
-	} else if (k == 1)
+	} else if (k == 1) {
 		[self set:@"picture" to:_hintPic];
+		self.hint.hidden = YES; // it has said what a new connection means
+		if (atomic_load(&gAsked)) atomic_store(&gReopen, true);
+	}
 }
 
 - (void)dropHint:(id)x {
 	LogLine(@"hint declined");
 	if (_hintKind == 4)
 		[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"quietpad"]; // it is meant to be so, never ask again
-	else
+	else if (_hintKind != 5)
 		_hintMuted = YES;
 	[self forgetNet];
 } // not shown again until the next connection

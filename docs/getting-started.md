@@ -51,7 +51,8 @@ choose the account that the game is running under.
   | **Quality** | 1080p, 60 fps, with HDR if the screen with the window can show it | 0.15 seconds | on | A large window |
 
   Change anything by hand and the list says **Custom**. Your last own settings are kept, so you can try the others and come back. The same list is in
-  the Quality menu. While you watch, the menu says if the picture has to reconnect for a moment.
+  the Quality menu. While you watch, the menu says if the picture has to reconnect for a moment. Over PSN that takes about
+  a minute, so there ConsoleShift asks first: **Reconnect Now** or **Later**.
 - The two lists next to it set the picture alone: choose 720p for weak Wi-Fi.
 - **Delay:** 0.15 seconds suits both playing and watching. If the picture stutters, choose more: 1 second hides nearly all Wi-Fi glitches.
   Or choose **Auto**, and ConsoleShift looks for the shortest delay your network allows, see [Delay while playing](controls.md#delay-while-playing).

@@ -276,7 +276,7 @@
 	LogLine(@"quality: %@, %@", qName(@"picture", qGet(@"picture")), qName(@"fps", qGet(@"fps")));
 	[self syncQuality];
 	[self forgetNet];
-	if (atomic_load(&gRunning)) atomic_store(&gReopen, true); // the console changes quality only with a new connection
+	[self renew];
 }
 
 - (void)syncQuality {

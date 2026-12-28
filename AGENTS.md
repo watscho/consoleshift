@@ -60,6 +60,7 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Sharper picture | `src/Video/Sharper.m`, the part `Sharper picture` in `src/Video/Player.m` |
 | Resolution, frame rate, bitrate | `src/Console/Quality.m` |
 | Ultra Low Latency, Speed, Balanced, Quality, Custom | `src/App/App+Presets.m` |
+| Whether another picture reconnects at once or asks first | `renew` in `src/App/App+Hints.m` |
 | Controller, vibration, triggers | `src/Input/Gamepad.m`, `src/App/App+Controller.m` |
 | DualSense on a USB cable: vibration as sound, messages to the controller | `src/Input/Cable.m`, the signal and its moment: `src/Input/Feel.m`, when it is used: `look:as:` and `wire:` in `src/Input/Gamepad.m` |
 | DualSense on Bluetooth: vibration in messages | `src/Input/Air.m`, only while Bluetooth is quick: `heard:` in `src/Input/Gamepad.m` |
@@ -192,6 +193,7 @@ so it was taken out. Stretching was not wanted either.
   connects again by itself.
 - The wait for the first frame counts from when the PS5 lets us in, see `pictureLost`. Through PSN the way there alone takes half a minute. 10 seconds
   of it the library waits for a session id that comes only once the second way is there, see `SESSION_EXPECT_CTRL_START_MS`.
+- Right after a session the PS5 does not hear a call through PSN, and the library waits 30 seconds for the answer, see `gCallWait`.
 - With PSN the library makes keys for one session. The saved ones stay as they are, and `host` never gets an address from outside.
 - After some failures `chiaki_holepunch_session_fini` waits forever for a lock it holds itself. So `psnReach` works on a thread of its own and may leave
   it behind.

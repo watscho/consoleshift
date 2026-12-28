@@ -11,6 +11,10 @@
 - **View → Connection Details** shows how long decoding and drawing take, if ConsoleShift does it itself. **Round trip** is now measured all the time and
   not only while connecting. The connection report has three new columns at the end
 - For the curious: a [way to compare](docs/benchmarks.md) ConsoleShift with other Remote Play apps on your own Mac, and a [roadmap](docs/roadmap.md)
+- **Over PSN another picture no longer interrupts the game by itself.** The PS5 changes the picture only with a new connection, and through PSN that takes
+  about a minute without picture and controller. So **Ultra Low Latency**, **Speed**, **Balanced**, **Quality** and the picture lists now change the delay
+  at once and ask about the rest: **Reconnect Now** or **Later**
+- After a game over PSN the app waits a few seconds before it calls the PS5 again. A call that came too early was not heard, and then half a minute went by
 
 ## 0.20.0
 

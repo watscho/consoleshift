@@ -202,6 +202,11 @@ wake the PS5 but not to get in. That is why the guide recommends PSN.
 4. **Session.** Over this way the PS5 makes a fresh pair of keys, only for this session. Then a second way is looked for, for picture and input. All
    of it takes about half a minute. For 10 seconds of that the library waits for a session id, which the PS5 sends only once the second way is there.
 
+**Connecting again** through PSN takes 40 seconds or more, and for so long the game has no controller. So another picture or frame rate does not end the
+session there: `renew` in `App+Hints.m` asks, and `gAsked` holds what the session has now. Right after a session the PS5 does not hear a call. On 28
+December 2026 it was called twice about 4 seconds after one, both calls got no answer for 30 seconds, and the next ones did after 3. So `call:` waits
+until `gCallWait` seconds after the last session.
+
 A call turns the PS5 on. So its status is not asked for in the account list, and when the PS5 goes to rest or is turned off while somebody watches, the
 app goes back to the list instead of connecting again.
 

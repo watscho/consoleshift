@@ -1937,6 +1937,62 @@ static Follow follow(double rate, double speed, double window, BOOL quick) {
 	want(@"to HDR there is one", again() && is(@"Quality", PIC_HDR, 60, YES, .15, NO));
 	[self pickPreset:row(@"Quality")];
 	want(@"the same again does nothing", !again());
+	// through PSN a new connection takes about a minute, so there the user says when
+	_byPSN = YES;
+	atomic_store(&gAsked, picked(PIC_HDR, 60));
+	want(@"through PSN the menu says that it asks", [row(@"Speed").subtitle hasSuffix:@", asks before it reconnects"]);
+	[self pickPreset:row(@"Speed")];
+	want(@"through PSN the game goes on, with the new delay", !again() && is(@"Speed", PIC_1080, 60, NO, .05, NO));
+	want([@"and there is a question: " stringByAppendingString:self.hintTitle.stringValue],
+	     !self.hint.hidden && [self.hintTitle.stringValue isEqual:@"1080p, 60 fps needs a new connection"] &&
+	         [self.hintYes.title hasPrefix:@"Reconnect Now"]);
+	self.home.hidden = YES;
+	[self.win.contentView layoutSubtreeIfNeeded];
+	[self placeHint];
+	[self shot:self.win.contentView to:[png stringByReplacingOccurrencesOfString:@".png" withString:@"-psn.png"]];
+	self.home.hidden = NO;
+	[self pickPreset:row(@"Quality")];
+	want(@"back to the picture that is there: no question", self.hint.hidden && !again() && is(@"Quality", PIC_HDR, 60, YES, .15, NO));
+	[self pickPreset:row(@"Speed")];
+	[self dropHint:nil];
+	want(@"Later: nothing happens, and hints about the network still come", self.hint.hidden && !again() && !_hintMuted);
+	want(@"Balanced has the same picture as Speed, but not the one that is there",
+	     [row(@"Balanced").subtitle hasSuffix:@", asks before it reconnects"]);
+	[self set:@"picture" to:2];
+	want(@"the picture alone asks too", !self.hint.hidden && !again());
+	[self takeHint:nil];
+	want(@"Reconnect Now does it", self.hint.hidden && again());
+	_hintKind = 1;
+	_hintPic = 3;
+	[self takeHint:nil];
+	want(@"a lighter picture from a hint does not ask again", self.hint.hidden && again() && qGet(@"picture") == 3);
+	// Ultra Low Latency: its short way begins at once, only the picture has to wait
+	[self pickPreset:row(@"Quality")];
+	want(@"through PSN Ultra Low Latency says that it asks too",
+	     [row(@"Ultra Low Latency").subtitle hasSuffix:@", asks before it reconnects"]);
+	[self pickPreset:row(@"Ultra Low Latency")];
+	want(@"it begins at once, and the game goes on",
+	     !again() && is(@"Ultra Low Latency", PIC_1080, 60, NO, 0, NO) && self.player.ultra && !self.hint.hidden && _hintKind == 5);
+	[self keep:.02 auto:NO ultra:YES];
+	want(@"the question stays when its delay changes by itself", !again() && !self.hint.hidden);
+	[self dropHint:nil];
+	want(@"Later: still Ultra Low Latency, with the picture that is there",
+	     self.hint.hidden && !again() && is(@"Ultra Low Latency", PIC_1080, 60, NO, .02, NO));
+	[self pickPreset:row(@"Ultra Low Latency")];
+	[self takeHint:nil];
+	want(@"Reconnect Now brings its picture", self.hint.hidden && again() && self.player.ultra);
+	atomic_store(&gAsked, picked(PIC_1080, 60));
+	[self pickPreset:row(@"Speed")];
+	want(@"no question between Ultra Low Latency and Speed, they have the same picture",
+	     self.hint.hidden && !again() && !self.player.ultra && ![row(@"Ultra Low Latency").subtitle containsString:@"reconnects"]);
+	[self pickPreset:row(@"Ultra Low Latency")];
+	want(@"and none back", self.hint.hidden && !again() && self.player.ultra);
+	[self set:@"picture" to:2];
+	[self dropHint:nil];
+	atomic_store(&gAsked, 0);
+	[self pickPreset:row(@"Speed")];
+	want(@"on the way to the PS5 the new picture is simply taken along", self.hint.hidden && !again());
+	_byPSN = NO;
 	atomic_store(&gRunning, false);
 	// how it looks, also in the smallest window
 	[self shot:self.win.contentView to:png];
@@ -7147,6 +7203,7 @@ static void eachView(NSView *v, void (^see)(NSView *)) {
 				want([@"and left: " stringByAppendingString:s], [s isEqual:@"leave"]);
 				f.packets = 0;
 			};
+			gCallWait = 0;
 			[f heard];
 			f.packets = 0;
 			connect(@"Main");
@@ -7157,6 +7214,18 @@ static void eachView(NSView *v, void (^see)(NSView *)) {
 			     !pictureLost(0, 0, 60) && !pictureLost(60, 0, 60.1) && !pictureLost(60, 0, 74) && pictureLost(60, 0, 76) &&
 			         !pictureLost(60, 90, 94) && pictureLost(60, 90, 96));
 			off();
+			gCallWait = 5;
+			double over = self->_lastEnd;
+			connect(@"Main");
+			expect(@"right after a session the PS5 is not called yet", 3,
+			       ^{ return [self.status.stringValue hasPrefix:@"The PS5 is still closing"]; });
+			NSString *early = f.heard;
+			expect(@"then it is", 10, ^{ return (BOOL)(f.packets > 0); });
+			want([NSString stringWithFormat:@"%.1f s after it", CACurrentMediaTime() - over],
+			     over && !early.length && CACurrentMediaTime() - over >= 5);
+			[f heard];
+			off();
+			gCallWait = 0;
 			[f forget];
 			connect(@"Main");
 			arrive(@"with a key that is not good any more", [@"old-key renew consoles " stringByAppendingString:whole]);
