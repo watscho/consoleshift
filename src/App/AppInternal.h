@@ -172,6 +172,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)useAuto;
 - (BOOL)autoOn;
 - (BOOL)ultraOn;
+- (void)useUltra;
 - (void)keep:(double)d auto:(BOOL)on ultra:(BOOL)ultra;
 - (void)noteNeed:(NetWin)w;
 - (void)applyDelay;

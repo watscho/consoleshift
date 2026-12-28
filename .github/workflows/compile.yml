@@ -39,7 +39,7 @@ jobs:
           for name in ("openssl@3", "opus"):
               files = json.loads(get(f"https://formulae.brew.sh/api/formula/{name}.json"))["bottle"]["stable"]["files"]
               print(name, list(files))
-              tags = [t for t in files if "linux" not in t and t.startswith("arm64_") == arm]
+              tags = [t for t in files if "linux" not in t and t.startswith("arm64_") == arm and "golden" not in t]
               if not tags:
                   os.symlink(f"/usr/local/opt/{name}", f"{libs}/opt/{name}")
                   continue

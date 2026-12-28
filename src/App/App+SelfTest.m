@@ -6490,7 +6490,8 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		int16_t pcm[960] = {0};
 		uint32_t dice = 7;
 		double due = 0;
-		for (int i = 0; !stop; i++) {
+		for (int i = 0;; i++) {
+			if (stop) break;
 			dice = dice * 1103515245 + 12345;
 			due = MAX(due, i / FPS + (dice >> 16) % 100 / 100.0 * uneven);
 			double w = zero + due - CACurrentMediaTime();
