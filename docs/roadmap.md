@@ -6,11 +6,11 @@ the same licence as ConsoleShift, so parts can be taken over later if [THIRD_PAR
 
 Sizes: **S** is up to a day, **M** a few days, **L** a week or more. **PS5** means that it cannot be finished without trying it on a real one.
 
-## 0.21.0 Speed and delay: written, waits for a real Mac and a real PS5
+## 0.21.0 Speed and delay: written, tried on a real Mac and a real PS5
 
-It was built and tested on GitHub's virtual Macs with Apple silicon. There the picture and the sound go the new way, the colours are the same as macOS
-makes them, and a frame is drawn 20 to 30 ms after its place in the stream instead of 150. How smooth it is they cannot tell: the usual way stutters
-there too. So before a release: `make test` on a real Mac, an evening with a real PS5, headphones and speakers, an HDR screen.
+The colours are the same as macOS makes them. On a real Mac a frame of the test clip is on the screen 20 to 25 ms after it arrived, with the usual way and
+a delay of 0.15 seconds it takes 150. GitHub's virtual Macs run the tests too, but how smooth the picture is they cannot tell: the usual way stutters there
+as well. Before a release: headphones and speakers, an HDR screen.
 
 | | State |
 |---|---|
