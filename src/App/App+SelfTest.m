@@ -4,11 +4,15 @@
 #import "Air.h"
 #import "Cable.h"
 #import "Devices.h"
+#import "Fake.h"
 #import "Feel.h"
 #import "Moves.h"
 #import "Games.h"
+#import "PSN.h"
 #import "Shortcuts.h"
+#import "SignIn.h"
 #import "Trackpad.h"
+#import "Web.h"
 #import <GameController/GameController.h>
 #import <AVFoundation/AVFoundation.h>
 #include <arpa/inet.h>
@@ -16,6 +20,9 @@
 #include <chiaki/packetstats.h>
 #include <chiaki/regist.h>
 #include <chiaki/takion.h>
+#include <json-c/json_object.h>
+#include <json-c/json_pointer.h>
+#include <json-c/json_tokener.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/socket.h>
@@ -359,7 +366,7 @@ static void logTest(void) {
 	size_t dumps = size;
 	const char *keep[] = {"Ctrl connected", "offset 12 is not a dump", "",
 	                      "     0 this line is as long as one of a dump and has to stay in the log",
-	                      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456"};
+	                      "0123456789abcdef 0123456789abcdef 0123456789abcdef 0123456789abcdef 012"};
 	for (int i = 0; i < 5; i++) CHIAKI_LOGW(&gCLog, "%s", keep[i]);
 	CHIAKI_LOGE(&gCLog, "Reported Application Reason: 0x80108b10 (in use)");
 	fclose(gLog);
@@ -371,7 +378,203 @@ static void logTest(void) {
 	check(!dumps, [NSString stringWithFormat:@"dumps of 1 to 300 bytes leave %zu bytes in the log", dumps]);
 	check(kept == 5, [NSString stringWithFormat:@"%d of 5 other lines are in it, also those that look alike", kept]);
 	check([s containsString:@"[E] Reported"] && atomic_load(&gAppReason) == 0x80108b10, @"the refusal code is still picked out");
+	NSDictionary *told = @{
+		// what the internet part of the library says, and what of it may be written down
+		@"Sending to 203.0.113.5:9303 from 192.168.1.20" : @"Sending to …:9303 from 192.168.1.20",
+		@"at 10.0.0.7, 172.20.1.1, 172.32.1.1 and 127.0.0.1" : @"at 10.0.0.7, 172.20.1.1, … and 127.0.0.1",
+		@"version 1.10.1, try 3 of 20" : @"version 1.10.1, try 3 of 20",
+		@"Couldn't parse the following json: {\"a\": 1,\n \"b\": 2}" : @"Couldn't parse the following json: …",
+		@"sessionId is not a UUIDv4, was 'abc def'." : @"sessionId is not a UUIDv4, was ….",
+		@"session 7f1b1c1e-6a0e-4d0c-9a53-0f3f6f6f0b11 is gone" : @"session … is gone",
+		@"account 1234567890123456789, code 80108b10" : @"account …, code 80108b10",
+		@"card 00:1a:2B:3c:4d:5e, address 2001:db8::7334" : @"card …, address …",
+		@"key 0123456789abcdef0123456789abcdef and eyJhbGciOiJI-UzI1_NiJ9.x" : @"key … and ….x",
+		@"check_candidates: Waiting for candidate responses timed out" : @"check_candidates: Waiting for candidate responses timed out",
+		@"Alex's PS5 successfully registered for Remote Play" : @"… successfully registered for Remote Play"
+	};
+	for (NSString *t in told)
+		check([forLog(t) isEqual:told[t]], [NSString stringWithFormat:@"%@", [forLog(t) stringByReplacingOccurrencesOfString:@"\n"
+		                                                                                                          withString:@" "]]);
 	if (!gBad) printf("log ok\n");
+}
+
+static int filesOpen(void) {
+	int n = 0;
+	for (int i = 0; i < 1024; i++) n += fcntl(i, F_GETFD) >= 0;
+	return n;
+}
+
+// Playing over the internet up to the first packet, with a made-up PSN and PS5 on this Mac: --psntest way, --psntest asleep
+static void psnTest(BOOL slow) {
+	char *text = NULL;
+	size_t size = 0;
+	FILE *log = open_memstream(&text, &size);
+	gLog = log;
+	NSString *yes = @"203.0.113.5|home.example.com|my-home.dyndns.org",
+	         *no = @"|localhost|1.2.3|300.1.1.1|http://a.example.com|a.example.com:9295|-a.com|a b.com|::1|a..com";
+	BOOL good = YES;
+	for (NSString *s in [yes componentsSeparatedByString:@"|"]) good &= [homeName([NSString stringWithFormat:@" %@\n", s]) isEqual:s];
+	for (NSString *s in [no componentsSeparatedByString:@"|"]) good &= !homeName(s);
+	check(good, @"which text can be the address of a home");
+	NSURL * (^url)(NSString *) = ^(NSString *s) { return [NSURL URLWithString:s]; };
+	NSString *back = @"https://remoteplay.dl.playstation.net/remoteplay/redirect";
+	check([psnPage().scheme isEqual:@"https"] && psnOwn(psnPage()) && [psnPage().query containsString:@"duid=0000000"] &&
+	          ![psnPage() isEqual:psnPage()],
+	      @"Sony's page, for a new device each time");
+	check([psnCode(url([back stringByAppendingString:@"?code=v3.AbC&cid=1"])) isEqual:@"v3.AbC"] &&
+	          !psnCode(url([back stringByAppendingString:@"?error=access_denied"])) &&
+	          !psnCode(url(@"https://example.com/remoteplay/redirect?code=1")) && !psnCode(nil),
+	      @"the code comes only from the end of the sign-in");
+	check(psnOwn(url(@"https://my.account.sony.com/a")) && psnOwn(url(@"https://sony.com/")) &&
+	          !psnOwn(url(@"http://my.account.sony.com/")) && !psnOwn(url(@"https://evilsony.com/")) &&
+	          !psnOwn(url(@"https://sony.com.example.com/")) && !psnOwn(nil),
+	      @"which pages belong to Sony");
+
+	const char *half = "{\"a\": {\"list\": [1, {\"id\": 18446744073709551615, \"no\": null}], \"t\": \"\\u00e9 }\"}, \"n\": -5,} rest";
+	json_tokener *t = json_tokener_new();
+	json_object *o = json_tokener_parse_ex(t, half, 20), *x = NULL;
+	check(!o, @"half a message is no message yet");
+	o = json_tokener_parse_ex(t, half + 20, (int)strlen(half) - 20);
+	check(o && !json_pointer_get(o, "/a/list/1/id", &x) && (uint64_t)json_object_get_int64(x) == UINT64_MAX,
+	      @"the rest of it, with all 64 bits of a number");
+	check(!json_pointer_get(o, "/a/t", &x) && json_object_is_type(x, json_type_string) && !strcmp(json_object_get_string(x), "é }") &&
+	          json_pointer_get(o, "/a/list/7", &x) < 0 && !x && json_object_object_get_ex(o, "n", &x) && json_object_get_int(x) == -5,
+	      @"texts, numbers and what is not there");
+	json_object_put(o);
+	json_tokener_free(t);
+	check(!json_tokener_parse("nonsense") && !json_tokener_parse(NULL), @"no message at all");
+
+	NSDictionary *key = nil, *next = nil;
+	NSData *who = nil;
+	NSArray<NSDictionary *> *list = nil;
+	long code = 1;
+	Fake *f = [Fake new];
+	check([f start], @"the made-up PSN is there");
+	check(!webAsk([NSURLRequest requestWithURL:url(@"https://example.com/")], 3, &code) && !code, @"nobody but Sony is asked");
+	check(psnBegin(@"another", &key) == PSN_SIGNIN && !key, @"a sign-in with a wrong code");
+	check(psnBegin(kFakeCode, &key) == PSN_OK && [key[@"token"] length] && [key[@"refresh"] length] &&
+	          [key[@"until"] timeIntervalSinceNow] > 3500,
+	      @"a sign-in");
+	uint8_t id8[8];
+	parseAccount(@(kFakeAccount).stringValue, id8);
+	check(psnWho(key[@"token"], &who) == PSN_OK && [who isEqual:[NSData dataWithBytes:id8 length:8]], @"whose it is");
+	check(psnRenew(key, &next) == PSN_OK && ![next[@"token"] isEqual:key[@"token"]] && ![next[@"refresh"] isEqual:key[@"refresh"]],
+	      @"renewed");
+	check(psnRenew(key, &key) == PSN_SIGNIN && psnRenew(@{}, &key) == PSN_SIGNIN, @"with the old key it is over");
+	f.refuseSign = 503;
+	check(psnRenew(next, &key) == PSN_REFUSED, @"a trouble at Sony is not the end of the sign-in");
+	f.refuseSign = 0;
+	NSString *token = next[@"token"];
+	f.consoles = 2;
+	check(psnConsoles(token, &list) == PSN_OK && list.count == 2 && [list[1][@"ps5"] isEqual:@"PS5-2"] &&
+	          [list[1][@"duid"] isEqual:[f duid:1]],
+	      @"the consoles with Remote Play on");
+	f.consoles = 0;
+	check(psnConsoles(token, &list) == PSN_NONE, @"none of them has it on");
+	f.consoles = 1;
+	NSString *way = gWebTo;
+	gWebTo = @"127.0.0.1:1";
+	check(psnRenew(next, &key) == PSN_OFFLINE && psnConsoles(token, &list) == PSN_OFFLINE, @"no connection");
+	gWebTo = way;
+	check([homeAddress(@"127.0.0.1") isEqual:kFakeOutside], @"the outside address");
+	FILE *p = popen("/sbin/route -n get default 2>/dev/null", "r");
+	char card[IF_NAMESIZE] = "", line[200];
+	while (p && fgets(line, sizeof line, p)) sscanf(line, " interface: %15s", card);
+	if (p) pclose(p);
+	BOOL vpn = !strncmp(card, "utun", 4) || !strncmp(card, "ppp", 3) || !strncmp(card, "ipsec", 5);
+	check(vpnOn() == vpn, [NSString stringWithFormat:@"the way out of this Mac is %s, a VPN: %d", card[0] ? card : "none", vpnOn()]);
+	[f heard];
+
+	__block NSMutableString *steps = [NSMutableString string];
+	__block double until = INFINITY;
+	void (^step)(PsnStep) = ^(PsnStep s) { [steps appendFormat:@"%d", s]; };
+	BOOL (^want)(void) = ^BOOL { return CACurrentMediaTime() < until; };
+	void (^gone)(NSString *) = ^(NSString *what) { // the session is taken off Sony's list, and the line is closed
+		double t0 = CACurrentMediaTime();
+		NSMutableString *all = [NSMutableString string];
+		while ((f.line || ![all containsString:@"leave"]) && CACurrentMediaTime() - t0 < 8) {
+			usleep(50000);
+			[all appendFormat:@"%@ ", f.heard];
+		}
+		check(!f.line && [all containsString:@"leave"],
+		      [NSString stringWithFormat:@"%@: signed off after %.1f s", what, CACurrentMediaTime() - t0]);
+	};
+	int files = filesOpen();
+	PsnEnd end = PSN_OK;
+	double t0 = 0;
+	if (slow) { // waiting for the PS5 in vain takes the library half a minute
+		f.asleep = YES;
+		t0 = CACurrentMediaTime();
+		check(!psnReach(token, [f duid:0], want, step, &end) && end == PSN_ASLEEP && f.pings > 3,
+		      [NSString stringWithFormat:@"the PS5 does not come: over after %.0f s, the line was checked %d times",
+		                                 CACurrentMediaTime() - t0, f.pings]);
+		gone(@"nobody came");
+	}
+	for (int i = 0; i < 2 && !slow; i++) {
+		end = PSN_STOPPED;
+		[steps setString:@""];
+		f.hasty = i;
+		t0 = CACurrentMediaTime();
+		ChiakiHolepunchSession w = psnReach(token, [f duid:0], want, step, &end);
+		char at[INET6_ADDRSTRLEN] = "";
+		if (w) chiaki_get_ps_selected_addr(w, at);
+		NSString *heard = f.heard;
+		check(w && end == PSN_OK && !strcmp(at, "127.0.0.1") && [steps isEqual:@"012"] &&
+		          [heard isEqual:@"session call result offer accept result"],
+		      [NSString stringWithFormat:@"the way to the PS5 in %.1f s: %@", CACurrentMediaTime() - t0, heard]);
+		if (w) {
+			int s = *chiaki_get_holepunch_sock(w, CHIAKI_HOLEPUNCH_PORT_TYPE_CTRL), ttl = 0;
+			getsockopt(s, IPPROTO_IP, IP_TTL, &ttl, &(socklen_t){sizeof ttl});
+			check(f.early == 1 && ttl == 64, [NSString stringWithFormat:@"the Mac wrote first, %@, later packets reach far: %d",
+			                                                            i ? @"and got an answer" : @"unheard", ttl]);
+			f.packets = 0;
+			send(s, "hello", 5, 0);
+			usleep(200000);
+			check(f.packets == 1, @"packets go straight to it");
+			psnDrop(w);
+			gone(@"an unused way");
+		}
+	}
+	if (!slow) {
+		f.asleep = YES;
+		until = CACurrentMediaTime() + 2;
+		t0 = CACurrentMediaTime();
+		BOOL none = !psnReach(token, [f duid:0], want, step, &end);
+		t0 = CACurrentMediaTime() - t0;
+		check(none && end == PSN_STOPPED && t0 < 3.2, [NSString stringWithFormat:@"the user gives up after 2 s: over in %.1f s", t0]);
+		gone(@"given up");
+		until = INFINITY;
+		f.asleep = NO;
+		f.refuse = 403;
+		check(!psnReach(token, [f duid:0], want, step, &end) && end == PSN_REFUSED, @"PSN refuses the session");
+		f.refuse = 0;
+		check(!psnReach(@"old", [f duid:0], want, step, &end) && end == PSN_REFUSED, @"the key is not good any more");
+		check(!psnReach(token, NSData.data, want, step, &end) && end == PSN_NONE, @"no console was chosen");
+		gWebTo = @"127.0.0.1:1";
+		check(!psnReach(token, [f duid:0], want, step, &end) && end == PSN_OFFLINE, @"no connection to PSN");
+		gWebTo = way;
+		[f heard];
+		f.walled = YES;
+		t0 = CACurrentMediaTime();
+		none = !psnReach(token, [f duid:0], want, step, &end);
+		check(none && end == PSN_NOWAY,
+		      [NSString stringWithFormat:@"no packet gets through: over after %.0f s", CACurrentMediaTime() - t0]);
+		gone(@"no way");
+	}
+	sleep(1);
+	int left = filesOpen() - files;
+	check(left <= 2, [NSString stringWithFormat:@"%d files and sockets stay open", left]);
+	check(!f.wrong, [@"what Sony would not have understood: " stringByAppendingString:f.wrong ?: @"nothing"]);
+	fflush(log);
+	NSString *all = @(text ?: "");
+	gLog = NULL;
+	BOOL clean = YES;
+	for (NSString *s in @[ token, key[@"token"] ?: token, kFakeCode, @(kFakeAccount).stringValue, kFakeOutside, @"a0a0a0a0", @"PS5-1" ])
+		clean &= ![all containsString:s];
+	check(clean && all.length > 500,
+	      [NSString stringWithFormat:@"%lu letters in the log, no key, number or address among them", (unsigned long)all.length]);
+	if (gBad) printf("%s", all.UTF8String);
+	if (!gBad) printf("psn ok\n");
 }
 
 // Accounts without a window: --acc <id>, --listtest
@@ -390,6 +593,11 @@ int selfTestCommand(int argc, const char **argv) {
 	}
 	if (argc == 2 && !strcmp(argv[1], "--sidetest")) {
 		sideTest();
+		return gBad;
+	}
+	if (argc == 3 && !strcmp(argv[1], "--psntest")) {
+		setvbuf(stdout, NULL, _IOLBF, 0);
+		psnTest(!strcmp(argv[2], "asleep"));
 		return gBad;
 	}
 	if (argc == 3 && !strcmp(argv[1], "--acc")) {
@@ -442,6 +650,12 @@ int selfTestCommand(int argc, const char **argv) {
 	if (getenv("CONSOLESHIFT_QUIET")) { // an invisible window that never takes the focus: for running a test while somebody uses the Mac
 		win.alphaValue = 0;
 		NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
+		CFRunLoopActivity then = kCFRunLoopBeforeWaiting; // sheets and other windows follow before anything of them is drawn
+		CFRunLoopObserverRef o = CFRunLoopObserverCreateWithHandler(NULL, then, true, 0, ^(CFRunLoopObserverRef o, CFRunLoopActivity a) {
+			for (NSWindow *w in NSApp.windows)
+				if (w.alphaValue && (w.styleMask & NSWindowStyleMaskTitled || w.sheet)) w.alphaValue = 0, w.ignoresMouseEvents = YES;
+		});
+		CFRunLoopAddObserver(CFRunLoopGetMain(), o, kCFRunLoopCommonModes);
 	}
 	for (NSString *a in
 	     @[ @"--selftest", @"--keytest", @"--padtest", @"--hinttest" ]) // these need a delay long enough to hide what they do
@@ -514,10 +728,9 @@ int selfTestCommand(int argc, const char **argv) {
 		[self endtest:args[2] out:args.count > 3 ? args[3] : nil];
 		return YES;
 	}
-	if ([args containsObject:@"--filltest"]) {
-		self.home.hidden = YES;
-		win.level = NSFloatingWindowLevel; // see --sharptest
-		[self filltest:args[2] out:args[3]];
+	if ([args containsObject:@"--onlinetest"]) {
+		[win orderFrontRegardless];
+		[self onlinetest:[args[2] isEqual:@"psn"] out:args[3]];
 		return YES;
 	}
 	if ([args containsObject:@"--sharetest"]) {
@@ -835,35 +1048,37 @@ int selfTestCommand(int argc, const char **argv) {
 		}
 		[NSThread detachNewThreadWithBlock:^{
 			__block BOOL ok = YES;
-			void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL good) {
+			void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL on) { // a busy Mac needs a moment
+				for (int i = 0; i < 50 && macShortcutsOn() != on; i++) usleep(20000);
+				BOOL good = macShortcutsOn() == on;
 				ok &= good;
 				printf("%s %s\n", good ? "ok  " : "FAIL", n.UTF8String);
 			};
-			void (^tell)(BOOL) = ^(BOOL on) {
-				dispatch_sync(dispatch_get_main_queue(), ^{ macShortcuts(on); });
-				usleep(50000);
-			};
-			want(@"the shortcuts of macOS are on", macShortcutsOn());
+			void (^tell)(BOOL) = ^(BOOL on) { dispatch_sync(dispatch_get_main_queue(), ^{ macShortcuts(on); }); };
+			want(@"the shortcuts of macOS are on", YES);
 			tell(NO);
-			want(@"off while the game has the keyboard", !macShortcutsOn());
+			want(@"off while the game has the keyboard", NO);
 			tell(YES);
-			want(@"on with Command, for ⌘Tab", macShortcutsOn());
+			want(@"on with Command, for ⌘Tab", YES);
 			tell(NO);
-			want(@"off again without it", !macShortcutsOn());
-			dispatch_async(dispatch_get_main_queue(), ^{ usleep(3500000); });
-			usleep(3000000);
-			want(@"the app hangs: macOS has them back, so ⌘Tab leads out", macShortcutsOn());
+			want(@"off again without it", NO);
+			dispatch_async(dispatch_get_main_queue(), ^{ usleep(4500000); });
 			usleep(1500000);
-			want(@"it goes on: off again", !macShortcutsOn());
+			want(@"a short pause of the app changes nothing", NO);
+			usleep(1500000);
+			want(@"the app hangs: macOS has them back, so ⌘Tab leads out", YES);
+			usleep(1500000);
+			want(@"it goes on: off again", NO);
 			tell(YES);
-			want(@"the mouse is free: on", macShortcutsOn());
+			want(@"the mouse is free: on", YES);
 			NSTask *t = [NSTask new];
 			t.executableURL = NSBundle.mainBundle.executableURL;
 			t.arguments = @[ @"--shortcuttest", @"die" ];
 			t.standardOutput = t.standardError = NSFileHandle.fileHandleWithNullDevice;
 			[t launchAndReturnError:nil];
 			[t waitUntilExit];
-			want(@"a program that is killed leaves them on", t.terminationStatus == SIGKILL && macShortcutsOn());
+			want(@"a program that is killed leaves them on", YES);
+			ok &= t.terminationStatus == SIGKILL; // it had switched them off
 			if (ok) printf("shortcuts ok\n");
 			fflush(stdout);
 			_exit(!ok);
@@ -901,6 +1116,47 @@ int selfTestCommand(int argc, const char **argv) {
 			       self.player.soundState.UTF8String, self.homeVolume.floatValue, self.volume.floatValue, self.homeMute.toolTip.UTF8String,
 			       self.hud.hidden ? "hidden" : "visible");
 		};
+		void (^small)(NSSize, NSString *) = ^(NSSize z, NSString *n) { // the version in the corner, next to the last line of the list
+			[win setContentSize:z];
+			[win.contentView layoutSubtreeIfNeeded];
+			NSView *v = self.homeBuild, *last = self.homeGame.superview;
+			NSRect a = [v convertRect:v.bounds toView:self.home], b = [last convertRect:last.bounds toView:self.home];
+			BOOL ok = !NSIntersectsRect(a, b) && NSContainsRect(self.home.bounds, a);
+			printf("%s the version is in sight and covers nothing, %s: %.0fx%.0f\n", ok ? "ok  " : "FAIL", n.UTF8String,
+			       self.home.bounds.size.width, self.home.bounds.size.height);
+			[self shot:win.contentView
+			        to:[args.lastObject stringByReplacingOccurrencesOfString:@".png" withString:[NSString stringWithFormat:@"-%@.png", n]]];
+		};
+		NSSize was = win.contentView.bounds.size;
+		small(NSMakeSize(640, 360), @"small");
+		small(was, @"usual");
+		NSString *b = self.homeBuild.stringValue, *form = @"^ConsoleShift \\d+\\.\\d+\\.\\d+, built \\d+ \\w+ 20\\d\\d\\D+\\d\\d:\\d\\d$";
+		NSDate *built = NSBundle.mainBundle.infoDictionary[@"ConsoleShiftBuilt"], *made = nil;
+		[NSBundle.mainBundle.executableURL getResourceValue:&made forKey:NSURLContentModificationDateKey error:nil];
+		BOOL told = [b rangeOfString:form options:NSRegularExpressionSearch].length && [built compare:made] != NSOrderedDescending;
+		printf("%s the account list says: %s\n", told ? "ok  " : "FAIL", b.UTF8String);
+		NSMenu *mine = NSApp.mainMenu.itemArray.firstObject.submenu;
+		[mine performActionForItemAtIndex:0];
+		[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]]; // macOS brings the icon a moment later
+		NSMutableArray<NSString *> *says = [NSMutableArray array];
+		NSMenuItem *i = mine.itemArray.firstObject;
+		for (NSWindow *w in NSApp.windows) {
+			NSUInteger n = says.count;
+			if (w == win || !w.visible) continue;
+			eachView(w.contentView, ^(NSView *v) {
+				if ([v isKindOfClass:NSTextField.class]) [says addObject:((NSTextField *)v).stringValue];
+				if ([v isKindOfClass:NSTextView.class]) [says addObject:((NSTextView *)v).string];
+			});
+			if (says.count == n) continue;
+			[w.contentView layoutSubtreeIfNeeded];
+			[self shot:w.contentView to:[args.lastObject stringByReplacingOccurrencesOfString:@".png" withString:@"-about.png"]];
+			[w close];
+		}
+		NSString *all = [says componentsJoinedByString:@" | "];
+		BOOL about = [i.title isEqual:@"About ConsoleShift"] && [b hasSuffix:[i.subtitle substringFromIndex:8]];
+		for (NSString *s in [[b substringFromIndex:13] componentsSeparatedByString:@", built "]) about = about && [all containsString:s];
+		printf("%s the menu says it too (%s), and the window behind it: %s\n", about ? "ok  " : "FAIL", i.subtitle.UTF8String,
+		       [all stringByReplacingOccurrencesOfString:@"\n" withString:@" / "].UTF8String);
 		st("start");
 		BOOL first = self.player.delay == 0.15 && [self.delay.titleOfSelectedItem isEqual:@"0.15 seconds (default)"] &&
 		             self.delay.lastItem.hidden;
@@ -3231,6 +3487,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	};
 	NSURL *good = put(@"Friend.consoleshiftkeys", file1),
 	      *junk = put(@"Junk.CONSOLESHIFTKEYS", [@"junk" dataUsingEncoding:NSUTF8StringEncoding]), *other = put(@"notes.txt", file1);
+	__block NSString *yes = @"Add";
 	NSString * (^sheet)(BOOL) = ^(BOOL first) { // answers the question on the window
 		spin(.5);
 		NSWindow *s = ed.window.attachedSheet;
@@ -3245,7 +3502,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 		};
 		if (s) look(s.contentView);
 		for (NSButton *x in b)
-			if ([x.title isEqual:first ? (b.count > 1 ? @"Add" : x.title) : @"Cancel"]) {
+			if ([x.title isEqual:first ? (b.count > 1 ? yes : x.title) : @"Cancel"]) {
 				[x performClick:nil];
 				break;
 			}
@@ -3314,6 +3571,56 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	[k choose:@"nomouse"];
 	[ed sync];
 	want(@"no switch where there is one layout", [[ed valueForKey:@"_seg"] isHidden] && cap(@"layout").hidden);
+	// experiments in many places, then everything as on the first start
+	id late = [ud objectForKey:@"delay"];
+	NSDictionary * (^whole)(Keys *) = ^(Keys *x) { // all ready-made profiles, as they would go into files, and the key for talking
+		NSMutableDictionary *d = [NSMutableDictionary new];
+		for (int i = 0; i < GAME_COUNT; i++) {
+			[x choose:@(GAMES[i].id)];
+			d[x.profile] = x.file;
+		}
+		[x choose:@"gta5"];
+		d[@"talk"] = @[ @(x.talkKey), @([x stays:@"mic" layout:0]) ];
+		return d;
+	};
+	BOOL (^inStore)(NSString *) = ^(NSString *n) {
+		return (BOOL)([ud persistentDomainForName:NSBundle.mainBundle.bundleIdentifier][n] != nil);
+	};
+	[k choose:@"nomouse"];
+	[k set:40 action:@"cross" slot:0 layout:0];
+	k.invert = k.quick = YES;
+	[k choose:@"gta5"];
+	[k set:45 action:@"mic" slot:0 layout:0];
+	for (NSString *a in @[ @"mic", @"l2" ]) [k stay:YES action:a layout:0];
+	k.speed = 3;
+	k.trackDead = .5;
+	k.aimSpeed = k.upSpeed = .5;
+	[k add:@"Trial"];
+	[k set:41 action:@"r2" slot:1 layout:1];
+	for (NSString *n in @[ @"carkeys", @"typing" ]) [ud setBool:NO forKey:n];
+	[ud setDouble:2 forKey:@"mouseSpeed"];
+	[ud setDouble:.33 forKey:@"delay"];
+	NSDictionary *tried = [ud dictionaryForKey:@"profiles"];
+	void (^press)(void) = ^{
+		for (NSView *v in ((NSView *)[ed valueForKey:@"_mac"]).superview.subviews)
+			if ([v isKindOfClass:NSButton.class] && [((NSButton *)v).title isEqual:@"Reset Everything…"]) [(NSButton *)v performClick:nil];
+	};
+	yes = @"Reset Everything";
+	press();
+	NSString *warned = sheet(NO);
+	want([@"it asks first: " stringByAppendingString:warned],
+	     [warned containsString:@"all games?"] && [warned containsString:@"“Trial” will be deleted"]);
+	want(@"Cancel: everything stays", [tried isEqual:[ud dictionaryForKey:@"profiles"]] && k.speed == 3 && k.talkKey == 45 &&
+	                                      [[k nameOf:k.profile] isEqual:@"Trial"] && ![ud boolForKey:@"carkeys"]);
+	press();
+	sheet(YES);
+	want([NSString stringWithFormat:@"%@, still %@", note(), k.title],
+	     [note() hasPrefix:@"All games"] && [k.profile isEqual:@"gta5"] && (int)k.profiles.count == GAME_COUNT);
+	BOOL gone = ![ud dictionaryForKey:@"profiles"].count && [ud boolForKey:@"carkeys"] && [self canType];
+	for (NSString *n in @[ @"talk", @"talkstays", @"mouseSpeed", @"carkeys", @"typing" ]) gone &= !inStore(n);
+	want(@"nothing of it is saved any more, and the delay is not touched", gone && [ud doubleForKey:@"delay"] == .33);
+	want(@"all games are as in an app that starts for the first time", [whole(k) isEqual:whole([Keys new])] && k.talkKey == -1);
+	[ud setObject:late forKey:@"delay"];
 	[k choose:@"gta6"];
 	[ed.window close];
 	self.keysEditor = nil;
@@ -5041,9 +5348,15 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 
 		// games that send both
 		ChiakiEvent rumble = {.type = CHIAKI_EVENT_RUMBLE, .rumble = {.left = 200, .right = 100}};
+		int before = count(told), plain = 0;
 		[pad event:&rumble];
 		usleep(300000);
-		want(@"plain rumble next to the signal is left out", !(at(1) & 2) && strong(0) == 64);
+		@synchronized(told) {
+			for (int i = before; i < (int)told.count; i++) plain += (((const uint8_t *)told[i].bytes)[3] & 2) != 0;
+		}
+		BOOL on = soon(^{ return (BOOL)(strong(0) == 64); }); // not at once: with all tests running the signal may have a gap just now
+		want([NSString stringWithFormat:@"plain rumble next to the signal is left out: in %d messages, the signal %d", plain, strong(0)],
+		     !plain && on);
 		l = r = 0;
 		usleep(300000);
 		was = count(felt);
@@ -6008,21 +6321,6 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		main(^{ [self.win setContentSize:NSMakeSize(1000, 562)]; });
 		usleep(400000);
 		look(@"another window size", 1, YES, 70);
-		main(^{
-			self.win.contentResizeIncrements = NSMakeSize(1, 1); // any shape, as in full screen
-			[self.win setContentSize:NSMakeSize(1120, 700)];
-			[self toggleFill:nil];
-		});
-		usleep(400000);
-		look(@"filling a place of 16:10: enlarged with what is cut off", 1, YES, 70);
-		main(^{
-			CGSize z = self.player.pixels, v = [self.picture convertRectToBacking:self.picture.bounds].size;
-			if (z.width < v.width * 1.1 || z.height != v.height) bad = YES, printf("FAIL not enlarged beyond the window\n");
-			[self toggleFill:nil];
-			self.win.contentAspectRatio = NSMakeSize(16, 9);
-			[self.win setContentSize:NSMakeSize(1000, 562)];
-		});
-		usleep(400000);
 		main(^{ [self toggleMini:nil]; });
 		usleep(400000);
 		look(@"the mini window needs no enlarging", 1, YES, 70);
@@ -6082,10 +6380,7 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 	BOOL (^asks)(void) = ^{
 		__block BOOL yes = NO;
 		usleep(500000);
-		main(^{
-			yes = self->_endAsk && self.win.attachedSheet == self->_endAsk.window;
-			if (getenv("CONSOLESHIFT_QUIET")) self.win.attachedSheet.alphaValue = 0;
-		});
+		main(^{ yes = self->_endAsk && self.win.attachedSheet == self->_endAsk.window; });
 		return yes;
 	};
 	void (^answer)(NSModalResponse, BOOL) = ^(NSModalResponse r, BOOL always) {
@@ -6230,132 +6525,439 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 	}];
 }
 
-// Fill the Screen: which places get filled, and in a window of 16:10 what is really on screen. That needs a window one can see, so it is a
-// small one in the corner, and with CONSOLESHIFT_QUIET it is left out.
-- (void)filltest:(NSString *)file out:(NSString *)png {
+static void eachView(NSView *v, void (^see)(NSView *)) {
+	if (v) see(v);
+	for (NSView *x in v.subviews) eachView(x, see);
+}
+
+// All with stand-ins on this Mac. --onlinetest list: Local and Online in the list, the address of the home, connecting there, signing in to
+// PSN. --onlinetest psn: connecting through PSN, the end of a sign-in, quitting
+- (void)onlinetest:(BOOL)through out:(NSString *)png {
+	_noLock = YES;
+	static int console = 200;   // the PS5 at the home address, 0: it does not answer
+	static atomic_int sessions; // it was asked for
+	int udp = socket(AF_INET, SOCK_DGRAM, 0), tcp = socket(AF_INET, SOCK_STREAM, 0);
+	struct sockaddr_in at = {.sin_len = sizeof at, .sin_family = AF_INET, .sin_port = htons(9302), .sin_addr = {htonl(INADDR_LOOPBACK)}};
+	BOOL there = through || !bind(udp, (void *)&at, sizeof at);
+	at.sin_port = htons(9295);
+	setsockopt(tcp, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
+	there = there && (through || (!bind(tcp, (void *)&at, sizeof at) && !listen(tcp, 5)));
+	Fake *f = [Fake new];
+	if (!there || ![f start]) {
+		printf("FAIL the stand-ins could not start\n");
+		exit(1);
+	}
+	gVpn = 0;                             // whatever this Mac has
+	[NSThread detachNewThreadWithBlock:^{ // tells its status
+		char b[512];
+		for (;;) {
+			struct sockaddr_in from;
+			socklen_t n = sizeof from;
+			ssize_t size = recvfrom(udp, b, sizeof b, 0, (void *)&from, &n);
+			if (size < 4 || !console || memcmp(b, "SRCH", 4)) continue;
+			NSString *r = [NSString stringWithFormat:@"HTTP/1.1 %d %@\nhost-id:AABBCCDDEEFF\nhost-type:PS5\nhost-name:Test\n%@", console,
+			                                         console == 200 ? @"Ok" : @"Server Standby",
+			                                         console == 200 ? @"running-app-name:Test Game\n" : @""];
+			sendto(udp, r.UTF8String, strlen(r.UTF8String), 0, (void *)&from, n);
+		}
+	}];
+	[NSThread detachNewThreadWithBlock:^{ // and says that somebody else is connected
+		const char *no = "HTTP/1.1 403 Forbidden\r\nRP-Application-Reason: 80108b10\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+		for (int s; (s = accept(tcp, NULL, NULL)) >= 0; close(s)) {
+			char b[2048] = {0};
+			recv(s, b, sizeof b - 1, 0);
+			if (strstr(b, "/sess/init")) sessions++;
+			send(s, no, strlen(no), 0);
+		}
+	}];
+	static char *text; // the stream writes to these two as long as the app runs
+	static size_t size;
+	FILE *log_ = gLog = open_memstream(&text, &size);
+	NSMutableData *key = [[@"1234abcd" dataUsingEncoding:NSASCIIStringEncoding] mutableCopy];
+	key.length = 16;
+	NSMutableDictionary * (^acc)(NSString *, uint64_t, double) = ^(NSString *n, uint64_t number, double ago) {
+		uint8_t id8[8];
+		parseAccount(@(number).stringValue, id8);
+		return [@{
+			@"uid" : n,
+			@"name" : n,
+			@"host" : @"127.0.0.2", // where nobody is
+			@"account" : [NSData dataWithBytes:id8 length:8],
+			@"regist_key" : key,
+			@"rp_key" : [NSMutableData dataWithLength:16],
+			@"last" : [NSDate dateWithTimeIntervalSinceNow:-ago]
+		} mutableCopy];
+	};
+	self.accounts = [@[ acc(@"Main", kFakeAccount, 60), acc(@"Second", 2222222222222222222, 900) ] mutableCopy];
+	if (through) {
+		NSDictionary *k = nil;
+		psnBegin(kFakeCode, &k);
+		NSMutableDictionary *a = self.accounts[0], *p = [k mutableCopy];
+		p[@"duid"] = [f duid:0];
+		p[@"ps5"] = @"PS5-1";
+		a[@"psn"] = p;
+		setWay(a, WAY_PSN);
+	}
+	saveAccounts(self.accounts);
+	[self showHome:nil];
+
 	__block BOOL bad = NO;
 	void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL ok) {
 		bad |= !ok;
 		printf("%s %s\n", ok ? "ok  " : "FAIL", n.UTF8String);
 		fflush(stdout);
 	};
-	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
-	[u removeObjectForKey:@"fill"];
-	NSWindow *w = self.win;
-	w.contentResizeIncrements = NSMakeSize(1, 1); // any shape, as in full screen
-	w.minSize = NSMakeSize(100, 100);
-	BOOL (^fills)(double, double) = ^(double x, double y) {
-		[w setContentSize:NSMakeSize(x, y)];
-		[w.contentView layoutSubtreeIfNeeded];
-		CGSize v = [self.picture convertRectToBacking:self.picture.bounds].size, z = self.player.pixels;
-		BOOL fill = [self.player.layer.videoGravity isEqual:AVLayerVideoGravityResizeAspectFill];
-		if (fill != self.player.fill || fabs(v.width / v.height - x / y) > 0.01) want(@"the window and the player agree", NO);
-		if (fill ? fabs(z.width / z.height - SHAPE) > 0.01 || z.width < v.width || z.height < v.height : !CGSizeEqualToSize(z, v))
-			want([NSString stringWithFormat:@"the size of the picture, %.0f x %.0f in %.0f x %.0f", z.width, z.height, v.width, v.height],
-			     NO);
-		return fill;
-	};
-	want(@"off at the start: the whole picture everywhere", !fills(900, 565) && !fills(800, 450));
-	NSMenuItem *item = nil;
-	for (NSMenuItem *m in NSApp.mainMenu.itemArray)
-		for (NSMenuItem *i in m.submenu.itemArray)
-			if (i.action == @selector(toggleFill:)) item = i;
-	[self validateMenuItem:item];
-	want([NSString stringWithFormat:@"in the menu: %@, %@", item.title, item.subtitle], item && !item.state && item.subtitle.length);
-	[w setContentSize:NSMakeSize(900, 565)];
-	[NSApp sendAction:item.action to:item.target from:item];
-	[self validateMenuItem:item];
-	want(@"the menu switches it on, at once and for the next time", item.state && self.player.fill && [u boolForKey:@"fill"]);
-	want(@"it fills 16:10, 3:2 and the shape of a MacBook below its camera", fills(800, 500) && fills(750, 500) && fills(900, 565));
-	want(@"not half a screen, 4:3 or a very wide one", !fills(450, 565) && !fills(800, 600) && !fills(1050, 450));
-	want(@"a window of the picture's shape loses nothing", fills(800, 450) && cutOff(NSMakeSize(800, 450)) < 0.001);
-	NSString *mac = [self fillText:CGSizeMake(1800, 1131)], *same = [self fillText:CGSizeMake(1920, 1080)],
-	         *wide = [self fillText:CGSizeMake(3440, 1440)], *flat = [self fillText:CGSizeMake(2000, 1000)];
-	want([NSString stringWithFormat:@"on a MacBook: %@", mac], [mac hasSuffix:@"5% is cut off left and right"]);
-	want([NSString stringWithFormat:@"16:9: %@", same], [same containsString:@"no bars"]);
-	want([NSString stringWithFormat:@"21:9: %@", wide], [wide containsString:@"bars stay"]);
-	want([NSString stringWithFormat:@"2:1: %@", flat], [flat hasSuffix:@"6% is cut off top and bottom"]);
-	if (getenv("CONSOLESHIFT_QUIET")) {
-		printf("note what is on screen was not looked at, that needs a window one can see\nfill done\n");
-		fflush(stdout);
-		exit(bad);
-	}
-	fills(672, 420); // the views inside keep it from getting much smaller
-	[w setFrameOrigin:w.screen ? w.screen.visibleFrame.origin : NSZeroPoint];
-	[w orderFrontRegardless];
-	NSData *d = [NSData dataWithContentsOfFile:file];
-	const uint8_t *p = d.bytes;
-	[self.player reset];
-	[self.player setHEVC:YES hdr:NO];
-	size_t last = SIZE_MAX;
-	int n = 0;
-	for (size_t i = 0; i + 5 < d.length && n < 30; i++)
-		if (!p[i] && !p[i + 1] && !p[i + 2] && p[i + 3] == 1 && ((p[i + 4] >> 1) & 0x3f) == 35) {
-			if (last != SIZE_MAX) [self.player pushVideo:p + last size:i - last index:n++];
-			last = i;
-			i += 4;
-		}
-	// how far the window is from the frame drawn with bars, and from the same frame drawn over all of it
-	void (^far)(NSString *, double *, double *) = ^(NSString *path, double *bars, double *full) {
-		[self miniReport:"fill" png:path];
-		NSBitmapImageRep *shot = [NSBitmapImageRep imageRepWithData:[NSData dataWithContentsOfFile:path]],
-		                 *frame = [NSBitmapImageRep imageRepWithData:[self.player png]];
-		size_t W = 400, H = 250;
-		CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-		NSMutableData *px[3];
-		for (int k = 0; k < 3; k++) {
-			px[k] = [NSMutableData dataWithLength:W * H * 4];
-			CGContextRef c = CGBitmapContextCreate(px[k].mutableBytes, W, H, 8, W * 4, rgb, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
-			CGContextSetInterpolationQuality(c, kCGInterpolationHigh);
-			double x = k == 2 ? H * SHAPE : W, y = k == 2 ? H : W / SHAPE;
-			if (k)
-				CGContextDrawImage(c, CGRectMake((W - x) / 2, (H - y) / 2, x, y), frame.CGImage);
-			else // the title bar is above the picture
-				CGContextDrawImage(c, CGRectMake(0, 0, W, (double)W * shot.pixelsHigh / shot.pixelsWide), shot.CGImage);
-			CGContextRelease(c);
-		}
-		CGColorSpaceRelease(rgb);
-		for (int k = 1; k < 3; k++) {
-			const uint8_t *a = px[0].bytes, *b = px[k].bytes;
-			double sum = 0;
-			int all = 0;
-			for (size_t y = 4; y < H - 24; y++) // without the round corners
-				for (size_t x = 4; x < W - 4; x++, all += 3)
-					for (int j = 0; j < 3; j++) sum += abs(a[(y * W + x) * 4 + j] - b[(y * W + x) * 4 + j]);
-			*(k == 1 ? bars : full) = sum / all;
+	void (^main)(void (^)(void)) = ^(void (^b)(void)) { dispatch_sync(dispatch_get_main_queue(), b); };
+	double (^wait)(double, BOOL (^)(void)) = ^(double most, BOOL (^is)(void)) { // how long it took, or a negative number
+		double t0 = CACurrentMediaTime();
+		for (;;) {
+			__block BOOL yes;
+			main(^{ yes = is(); });
+			double t = CACurrentMediaTime() - t0;
+			if (yes || t > most) return yes ? t : -t;
+			usleep(30000);
 		}
 	};
-	[NSTimer
-	    scheduledTimerWithTimeInterval:1.5
-	                           repeats:NO
-	                             block:^(NSTimer *t) {
-		                             if (!self.player.shownSize.width) want(@"there is a picture", NO), exit(1);
-		                             __block double bars = 0, full = 0;
-		                             far(png, &bars, &full);
-		                             want([NSString stringWithFormat:
-		                                                @"on screen it fills the window: %.1f away from that, %.1f from one with bars",
-		                                                full, bars],
-		                                  full * 3 < bars);
-		                             [self toggleFill:nil];
-		                             self.badge.hidden = YES;
-		                             [NSTimer
-		                                 scheduledTimerWithTimeInterval:0.5
-		                                                        repeats:NO
-		                                                          block:^(NSTimer *t) {
-			                                                          far([png stringByReplacingOccurrencesOfString:@".png"
-			                                                                                             withString:@"-bars.png"],
-			                                                              &bars, &full);
-			                                                          want(
-			                                                              [NSString
-			                                                                  stringWithFormat:@"switched off, the bars are back at once: "
-			                                                                                   @"%.1f away from that, %.1f from a full one",
-			                                                                                   bars, full],
-			                                                              bars * 3 < full);
-			                                                          printf("fill done\n");
-			                                                          fflush(stdout);
-			                                                          exit(bad);
-		                                                          }];
-	                             }];
+	void (^expect)(NSString *, double, BOOL (^)(void)) = ^(NSString *n, double most, BOOL (^is)(void)) {
+		double t = wait(most, is);
+		__block NSString *now;
+		main(^{
+			now = [NSString stringWithFormat:@"%@ | %@ | %@", self.statusText.stringValue,
+			                                 self.homeMsg.hidden ? @"-" : self.homeMsg.stringValue,
+			                                 self.status.hidden ? @"-" : self.status.stringValue];
+		});
+		want(t >= 0 ? [NSString stringWithFormat:@"%@, %.1f s", n, t] : [NSString stringWithFormat:@"%@ | %@", n, now], t >= 0);
+	};
+	// These are for the main thread only
+	NSPopUpButton * (^menu)(NSString *) = ^(NSString *uid) {
+		__block NSPopUpButton *b;
+		eachView(self.rows, ^(NSView *v) {
+			if ([v isKindOfClass:NSPopUpButton.class] && [v.identifier isEqual:uid]) b = (NSPopUpButton *)v;
+		});
+		return b;
+	};
+	NSButton * (^button)(NSWindow *, NSString *) = ^(NSWindow *w, NSString *title) {
+		__block NSButton *b;
+		eachView(w.contentView, ^(NSView *v) {
+			if ([v isKindOfClass:NSButton.class] && [((NSButton *)v).title isEqual:title]) b = (NSButton *)v;
+		});
+		return b;
+	};
+	void (^file)(NSView *, NSString *) = ^(NSView *v, NSString *n) {
+		[self shot:v to:[png stringByReplacingOccurrencesOfString:@".png" withString:[n stringByAppendingString:@".png"]]];
+	};
+	// These are for this one
+	void (^pick)(NSString *, NSString *) = ^(NSString *uid, NSString *title) {
+		main(^{
+			NSPopUpButton *b = menu(uid);
+			[b selectItemWithTitle:title];
+			[b sendAction:b.action to:b.target];
+		});
+		usleep(300000);
+	};
+	void (^press)(NSString *) = ^(NSString *title) {
+		main(^{ [button(self.win.attachedSheet, title) performClick:nil]; });
+		usleep(400000);
+	};
+	void (^type)(NSString *) = ^(NSString *s) {
+		main(^{
+			self.farField.stringValue = s;
+			[NSNotificationCenter.defaultCenter postNotificationName:NSControlTextDidChangeNotification object:self.farField];
+		});
+	};
+	NSString * (^is)(NSString *) = ^(NSString *uid) {
+		__block NSString *s;
+		main(^{ s = menu(uid).titleOfSelectedItem; });
+		return s;
+	};
+	NSDictionary * (^disk)(NSString *) = ^NSDictionary *(NSString *uid) {
+		for (NSDictionary *a in loadAccounts())
+			if ([a[@"uid"] isEqual:uid]) return a;
+		return nil;
+	};
+	void (^connect)(NSString *) = ^(NSString *uid) { main(^{ [self view:[self find:uid]]; }); };
+	void (^leave)(NSString *, double) = ^(NSString *n, double most) {
+		main(^{ [self disconnect:nil]; });
+		expect(n, most, ^{ return (BOOL)(!self.home.hidden && !atomic_load(&gRunning)); });
+	};
+	void (^page)(NSString *) = ^(NSString *code) { // a sign-in page whose user is through at once
+		NSString *end = @"https://remoteplay.dl.playstation.net/remoteplay/redirect?cid=1&code=";
+		main(^{
+			[self.sign.web loadHTMLString:[NSString stringWithFormat:@"<body>made up<script>location.href='%@%@'</script>", end, code]
+			                      baseURL:[NSURL URLWithString:@"https://my.account.sony.com/"]];
+		});
+	};
+	void (^log)(void) = ^{ // at the end of both parts
+		want([@"what Sony would not have understood: " stringByAppendingString:f.wrong ?: @"nothing"], !f.wrong);
+		fflush(log_);
+		NSString *all = @(text ?: "");
+		BOOL clean = YES;
+		for (NSString *s in @[ @"token-", @"refresh-", kFakeCode, @(kFakeAccount).stringValue, kFakeOutside, @"a0a0a0a0", @"PS5-1" ])
+			clean &= ![all containsString:s];
+		want([NSString stringWithFormat:@"%lu letters in the log, no key, number or address among them", (unsigned long)all.length],
+		     clean && all.length > 500);
+		if (bad) printf("%s", all.UTF8String);
+	};
+	NSString *path = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject
+	    stringByAppendingPathComponent:@"local.ps5-view/accounts.plist"];
+	if (!through)
+		[NSThread detachNewThreadWithBlock:^{
+			__block NSString *titles;
+			main(^{ titles = [[menu(@"Main").itemArray valueForKey:@"title"] componentsJoinedByString:@" / "]; });
+			want([@"the choice: " stringByAppendingString:titles],
+			     [titles isEqual:@"Local / Online: PSN / Online: Home Address /  / Home Address… / Sign In to PSN…"] &&
+			         [is(@"Main") isEqual:@"Local"] && [is(@"Second") isEqual:@"Local"]);
+
+			// The address of the home
+			pick(@"Main", @"Online: Home Address");
+			__block BOOL ok;
+			main(^{ ok = self.win.attachedSheet && !button(self.win.attachedSheet, @"Save").enabled; });
+			want(@"without an address the app asks for it first", ok && [is(@"Main") isEqual:@"Local"]);
+			type(@"not an address");
+			main(^{ ok = !button(self.win.attachedSheet, @"Save").enabled; });
+			want(@"not every text is one", ok);
+			main(^{ [self.farFind performClick:nil]; });
+			expect(@"Find fills in the outside address", 5, ^{
+				return (BOOL)([self.farField.stringValue isEqual:kFakeOutside] && button(self.win.attachedSheet, @"Save").enabled);
+			});
+			main(^{ file(self.win.attachedSheet.contentView, @"-home"); });
+			press(@"Cancel");
+			want(@"Cancel changes nothing", [is(@"Main") isEqual:@"Local"] && !disk(@"Main")[@"home"]);
+			pick(@"Main", @"Home Address…");
+			type(@" 127.0.0.1 ");
+			press(@"Save");
+			NSDictionary *d = disk(@"Main");
+			want(@"Save: the account is Online, on disk too",
+			     [is(@"Main") isEqual:@"Online: Home Address"] && wayOf(d) == WAY_ADDRESS && [d[@"home"] isEqual:@"127.0.0.1"]);
+			void (^status)(NSString *) = ^(NSString *s) {
+				expect(s, 12, ^{
+					[self poll];
+					return [self.statusText.stringValue isEqual:s];
+				});
+			};
+			status(@"PS5 is on: Test Game");
+			console = 0;
+			status(@"The PS5 doesn't answer at your home address");
+			console = 620;
+			status(@"PS5 is in rest mode");
+			main(^{ ok = !self.powerBtn.hidden && [self->_seenAt isEqual:@"127.0.0.1"]; });
+			want(@"it can be turned on from here", ok);
+			console = 200;
+			connect(@"Main");
+			expect(@"Connect: the session is asked for at the home address", 8, ^{ return (BOOL)(sessions > 0 && self->_far); });
+			leave(@"disconnected", 8);
+			want(@"the address on the home network stays as it was", [disk(@"Main")[@"host"] isEqual:@"127.0.0.2"]);
+			console = 0;
+			sessions = 0;
+			connect(@"Main");
+			expect(@"without an answer about the status the app connects anyway", 10, ^{ return (BOOL)(sessions > 0); });
+			leave(@"disconnected", 8);
+
+			// Signing in to PSN
+			[f heard];
+			pick(@"Second", @"Online: PSN");
+			main(^{ ok = self.sign.window.visible && !self.win.attachedSheet; });
+			want(@"without a sign-in its window opens", ok && [is(@"Second") isEqual:@"Local"]);
+			main(^{
+				[self.sign.web loadHTMLString:@"<a id=a href='https://example.com/help'>made up</a>"
+				                      baseURL:[NSURL URLWithString:@"https://my.account.sony.com/"]];
+			});
+			usleep(1500000);
+			void (^run)(NSString *) = ^(NSString *js) {
+				main(^{ [self.sign.web evaluateJavaScript:js completionHandler:nil]; });
+				usleep(700000);
+			};
+			run(@"document.getElementById('a').click()");
+			__block NSString *host;
+			main(^{ host = self.sign.web.URL.host; });
+			want([NSString stringWithFormat:@"a link to another site opens in the browser, the page stays: %@, %@", gOpened, host],
+			     [gOpened.absoluteString isEqual:@"https://example.com/help"] && [host isEqual:@"my.account.sony.com"]);
+			gOpened = nil;
+			run(@"location.href = 'https://example.com/'");
+			main(^{ host = self.sign.web.URL.host; });
+			want(@"the page itself cannot lead away from Sony", !gOpened && [host isEqual:@"my.account.sony.com"]);
+			want(@"nothing was asked so far", !f.heard.length);
+			page(kFakeCode);
+			expect(@"the sign-in of another account is refused", 6,
+			       ^{ return [self.sign.text.stringValue hasPrefix:@"This was another PSN account"]; });
+			main(^{ file(self.sign.window.contentView, @"-signin"); });
+			NSString *heard = f.heard;
+			want([@"PSN was asked: " stringByAppendingString:heard], [heard isEqual:@"sign-in who consoles"]);
+			page(@"v3.wrong");
+			expect(@"a code that PSN does not take", 6, ^{ return [self.sign.text.stringValue hasPrefix:@"PSN didn't accept"]; });
+			main(^{ [self.sign.window performClose:nil]; });
+			usleep(300000);
+			main(^{ ok = !self.sign; });
+			want(@"closed: nothing has changed", ok && [is(@"Second") isEqual:@"Local"] && !disk(@"Second")[@"psn"]);
+			pick(@"Main", @"Online: PSN");
+			page(kFakeCode);
+			expect(@"signed in", 6, ^{ return (BOOL)(!self.sign && [self.homeMsg.stringValue hasPrefix:@"Signed in. PSN sees “PS5-1”"]); });
+			d = disk(@"Main");
+			want(@"the account is Online through PSN, on disk too", [is(@"Main") isEqual:@"Online: PSN"] && wayOf(d) == WAY_PSN &&
+			                                                            [d[@"psn"][@"refresh"] length] &&
+			                                                            [d[@"psn"][@"duid"] isEqual:[f duid:0]]);
+			int mode = [[NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFilePosixPermissions] intValue];
+			want([NSString stringWithFormat:@"only this user can read the file: %o", mode], mode == 0600);
+			main(^{
+				ok = [self.statusText.stringValue hasPrefix:@"Online through PSN"] && self.powerBtn.hidden && !self->_state;
+				[self.win setContentSize:NSMakeSize(1000, 700)];
+				[self.win.contentView layoutSubtreeIfNeeded];
+				file(self.win.contentView, @"");
+			});
+			want(@"its status is not asked: that would turn it on", ok && ![f.heard containsString:@"call"]);
+			main(^{
+				[self startIcon];
+				[self menuNeedsUpdate:self.icon.menu];
+				NSMutableArray *l = [NSMutableArray array];
+				for (NSMenuItem *i in self.icon.menu.itemArray)
+					if ([i.title hasPrefix:@"Connect"]) [l addObject:[NSString stringWithFormat:@"%@ (%@)", i.title, i.subtitle ?: @"-"]];
+				host = [l componentsJoinedByString:@", "];
+			});
+			want([@"in the menu bar: " stringByAppendingString:host],
+			     [host isEqual:@"Connect as Main (Online: PSN), Connect as Second (-)"]);
+			log();
+			printf("online done\n");
+			fflush(stdout);
+			exit(bad);
+		}];
+	else
+		[NSThread detachNewThreadWithBlock:^{
+			__block BOOL ok;
+			NSString *whole = @"session call result offer accept result";
+			void (^arrive)(NSString *, NSString *) = ^(NSString *n, NSString *with) {
+				expect(n, 25, ^{ return (BOOL)(f.packets > 0); });
+				NSString *s = f.heard;
+				want([@"PSN was asked: " stringByAppendingString:s], [s isEqual:with]);
+			};
+			void (^off)(void) = ^{
+				leave(@"disconnected", 12);
+				expect(@"signed off at PSN", 8, ^{ return (BOOL)(!f.line); });
+				NSString *s = f.heard;
+				want([@"and left: " stringByAppendingString:s], [s isEqual:@"leave"]);
+				f.packets = 0;
+			};
+			[f heard];
+			f.packets = 0;
+			connect(@"Main");
+			arrive(@"Connect: the PS5 gets the first packets", [@"consoles " stringByAppendingString:whole]);
+			main(^{ ok = atomic_load(&gLive) && [self canType] && !gSession.connect_info.enable_keyboard; });
+			want(@"typing is on, but the PS5 is not told: through PSN that would cost the picture", ok);
+			want(@"however long the way takes, the picture gets 15 s from when the PS5 lets us in, and a pause in it 5",
+			     !pictureLost(0, 0, 60) && !pictureLost(60, 0, 60.1) && !pictureLost(60, 0, 74) && pictureLost(60, 0, 76) &&
+			         !pictureLost(60, 90, 94) && pictureLost(60, 90, 96));
+			off();
+			[f forget];
+			connect(@"Main");
+			arrive(@"with a key that is not good any more", [@"old-key renew consoles " stringByAppendingString:whole]);
+			off();
+			f.consoles = 2;
+			connect(@"Main");
+			arrive(@"with two PS5 the known one is called", [@"consoles " stringByAppendingString:whole]);
+			off();
+			main(^{
+				NSMutableDictionary *p = [[self find:@"Main"][@"psn"] mutableCopy];
+				p[@"duid"] = nil;
+				[self find:@"Main"][@"psn"] = p;
+			});
+			connect(@"Main");
+			expect(@"with two and none known the user is asked", 5, ^{ return (BOOL)(button(self.win.attachedSheet, @"Choose") != nil); });
+			main(^{
+				eachView(self.win.attachedSheet.contentView, ^(NSView *v) {
+					if ([v isKindOfClass:NSPopUpButton.class]) [(NSPopUpButton *)v selectItemAtIndex:1];
+				});
+			});
+			press(@"Choose");
+			arrive(@"the chosen one", [@"consoles " stringByAppendingString:whole]);
+			want(@"it is remembered",
+			     [disk(@"Main")[@"psn"][@"duid"] isEqual:[f duid:1]] && [disk(@"Main")[@"psn"][@"ps5"] isEqual:@"PS5-2"]);
+			f.consoles = 1;
+			__block NSString *plain;
+			main(^{
+				self->_calls = 5; // it is there and says nothing more, for the fifth time
+				[self noPicture];
+				plain = self->_noUse;
+				self->_noUse = nil;
+				gVpn = 1;
+			});
+			NSString *seen = @"PSN finds the PS5, but the picture doesn't get through from this network. ";
+			want(@"what to try without a VPN: another network",
+			     [plain hasPrefix:[seen stringByAppendingString:@"Try another network"]] && ![plain containsString:@"VPN"]);
+			expect(@"after the last try the list says why: the VPN", 12, ^{
+				return (BOOL)(!self.home.hidden && [self.homeMsg.stringValue hasPrefix:[seen stringByAppendingString:@"A VPN is on"]]);
+			});
+			expect(@"signed off at PSN", 8, ^{ return (BOOL)(!f.line); });
+			[f heard];
+			f.packets = 0;
+			f.walled = YES;
+			connect(@"Main");
+			expect(@"it says so while it looks for a way too", 8, ^{
+				return (BOOL)([self.status.stringValue hasPrefix:@"Looking for a direct way"] &&
+				              [self.status.stringValue containsString:@"A VPN is on"]);
+			});
+			main(^{ file(self.win.contentView, @"-vpn"); });
+			leave(@"disconnected", 12);
+			expect(@"signed off at PSN", 8, ^{ return (BOOL)(!f.line); });
+			[f heard];
+			f.walled = NO;
+			gVpn = 0;
+			f.asleep = YES;
+			connect(@"Main");
+			expect(@"a PS5 that does not come", 8, ^{ return [self.status.stringValue hasPrefix:@"Calling the PS5 through PSN"]; });
+			main(^{ file(self.win.contentView, @"-calling"); });
+			[f heard];
+			off();
+			f.asleep = NO;
+
+			// The end of a sign-in
+			[f forget];
+			f.refuseSign = 400;
+			connect(@"Main");
+			expect(@"the sign-in is over: back to the list, which says so", 10,
+			       ^{ return (BOOL)(!self.home.hidden && [self.homeMsg.stringValue hasPrefix:@"The PSN sign-in for “Main” is over"]); });
+			f.refuseSign = 0;
+			[f heard];
+			connect(@"Main");
+			main(^{
+				ok = self.sign.window.visible && !atomic_load(&gRunning);
+				gOpened = nil;
+				[self.sign useBrowser:nil];
+				ok = ok && [gOpened.host isEqual:@"auth.api.sonyentertainmentnetwork.com"];
+				file(self.sign.window.contentView, @"-browser");
+				self.sign.pasted.stringValue = @"https://my.account.sony.com/";
+				[self.sign paste:nil];
+				ok = ok && [self.sign.text.stringValue hasPrefix:@"This isn't the address"];
+				self.sign.pasted.stringValue = [NSString
+				    stringWithFormat:@" https://remoteplay.dl.playstation.net/remoteplay/redirect?code=%@&cid=2\n", kFakeCode];
+				[self.sign paste:nil];
+			});
+			want(@"Connect asks for a new one, this time in the user's own browser", ok);
+			arrive(@"and then goes on connecting", [@"sign-in who consoles consoles " stringByAppendingString:whole]);
+			off();
+			pick(@"Main", @"Sign Out of PSN");
+			NSData *raw = [NSData dataWithContentsOfFile:path];
+			want(@"signed out: no key is left on the Mac",
+			     [is(@"Main") isEqual:@"Local"] && !disk(@"Main")[@"psn"] &&
+			         ![[[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding] containsString:@"token"]);
+
+			// Quitting while connected. The app ends by itself here, so the last lines are written on the way out
+			pick(@"Main", @"Online: PSN");
+			page(kFakeCode);
+			expect(@"signed in once more", 6, ^{ return (BOOL)(!self.sign && wayOf([self find:@"Main"]) == WAY_PSN); });
+			[f heard];
+			f.packets = 0;
+			connect(@"Main");
+			arrive(@"connected once more", [@"consoles " stringByAppendingString:whole]);
+			log();
+			atexit_b(^{
+				NSString *s = f.heard;
+				want([@"quitting signs off at PSN too: " stringByAppendingString:s], [s isEqual:@"leave"]);
+				printf("online done\n");
+			});
+			main(^{ soon(^{ [NSApp terminate:nil]; }); });
+			sleep(15);
+			want(@"the app has not quit", NO);
+			exit(1);
+		}];
 }
 
 // How long a moment is kept, then the way of a clip and a screenshot to the share menu. The menu itself stays closed.
@@ -6734,16 +7336,10 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 					}
 					if (i == 260) {
 						[self miniReport:"after double click" png:name(@"-big.png")];
-						[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"fill"];
 						[self.win toggleFullScreen:nil];
 					}
 					if (i == 380) {
 						[self miniReport:"full screen" png:nil];
-						CGSize z = self.picture.bounds.size;
-						BOOL shape = cutOff(z) <= CUT;
-						printf("%s full screen of %.0f x %.0f: %s\n", self.player.fill == shape ? "ok  " : "FAIL", z.width, z.height,
-						       self.player.fill ? "filled" : "with bars");
-						[NSUserDefaults.standardUserDefaults removeObjectForKey:@"fill"];
 						[self toggleMini:nil];
 					}
 					if (i == 520) [self miniReport:"mini from full screen" png:nil];

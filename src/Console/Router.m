@@ -14,8 +14,8 @@
 #include <sys/sockio.h>
 #include <sys/sysctl.h>
 
-// The card the Mac uses for this address. Connecting a UDP socket sends nothing, it only picks the way.
-static unsigned cardFor(struct in_addr to, char name[IF_NAMESIZE]) {
+// Connecting a UDP socket sends nothing, it only picks the way
+unsigned cardFor(struct in_addr to, char name[IF_NAMESIZE]) {
 	struct sockaddr_in a = {.sin_len = sizeof a, .sin_family = AF_INET, .sin_port = htons(9), .sin_addr = to}, own = {0};
 	socklen_t n = sizeof own;
 	int s = socket(AF_INET, SOCK_DGRAM, 0);
@@ -33,6 +33,23 @@ static unsigned cardFor(struct in_addr to, char name[IF_NAMESIZE]) {
 		}
 	freeifaddrs(all);
 	return card;
+}
+
+#ifdef CONSOLESHIFT_TESTS
+int gVpn = -1;
+#endif
+// The card of a VPN has a single address at its other end and not a whole network
+BOOL vpnOn(void) {
+#ifdef CONSOLESHIFT_TESTS
+	if (gVpn >= 0) return gVpn;
+#endif
+	struct in_addr out = {htonl(0xCB007101)}; // 203.0.113.1, set aside for examples: only the usual way leads there
+	struct ifreq r = {0};
+	int s = cardFor(out, r.ifr_name) ? socket(AF_INET, SOCK_DGRAM, 0) : -1;
+	if (s < 0) return NO;
+	BOOL vpn = !ioctl(s, SIOCGIFFLAGS, &r) && r.ifr_flags & IFF_POINTOPOINT;
+	close(s);
+	return vpn;
 }
 
 static BOOL isWifi(const char *card) {

@@ -122,6 +122,8 @@ Side sideOf(Blame b) { return !b.all ? SIDE_UNKNOWN : b.mac * 3 <= b.all ? SIDE_
 
 Side troubleIn(Timing t) { return sideOf((Blame){t.lostBy.all + t.lateBy.all, t.lostBy.mac + t.lateBy.mac}); }
 
+BOOL pictureLost(double met, double last, double now) { return met && now - (last ?: met) > (last ? 5 : 15); }
+
 void addNeed(Needs *s, double need) {
 	if (!isnan(need)) s->need[s->seen++ % NEEDS] = need;
 }

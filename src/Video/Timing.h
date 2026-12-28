@@ -76,6 +76,10 @@ typedef struct {
 
 #define AUTO_LEAST 0.05
 #define AUTO_MOST 0.3 // while playing, more than this is worse than rare stutters
+// No frame for too long, so the app connects again. `met`: when the PS5 let us in, 0 before that. Through PSN that alone can take half a
+// minute
+BOOL pictureLost(double met, double last, double now);
+
 void addNeed(Needs *s, double need);
 double enoughDelay(const Needs *s);       // two windows may be worse: a single pause says nothing. NAN: too few windows to tell
 double autoDelay(Needs *s, double delay); // the delay from now on; ask once after every window

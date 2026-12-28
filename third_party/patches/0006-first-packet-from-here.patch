@@ -1,0 +1,44 @@
+--- a/lib/src/remote/holepunch.c
++++ b/lib/src/remote/holepunch.c
+@@ -1520,6 +1520,32 @@ cleanup:
+     free(response_data.data);
+ 
+     return err;
++}
++
++// Changed for ConsoleShift on 2026-12-28: a request to every address of the console before it hears of ours. If its packet is the first on a
++// way, a firewall on this computer that lets nobody in cuts that way off for good. The low TTL is enough for the network at home, and a
++// router further away does not see a packet it did not expect.
++static void knock(Session *session, ConnectionRequest *console_req)
++{
++    uint8_t req[88] = {0};
++    *(uint32_t*)&req[0x00] = htonl(MSG_TYPE_REQ);
++    memcpy(&req[0x04], session->hashed_id_local, sizeof(session->hashed_id_local));
++    memcpy(&req[0x24], session->hashed_id_console, sizeof(session->hashed_id_console));
++    *(uint16_t*)&req[0x44] = htons(session->sid_local);
++    *(uint16_t*)&req[0x46] = htons(session->sid_console);
++    chiaki_random_bytes_crypt(&req[0x4b], 5);
++    int ttl = 2;
++    setsockopt(session->ipv4_sock, IPPROTO_IP, IP_TTL, &ttl, sizeof(ttl));
++    for(size_t i = 0; i < console_req->num_candidates; i++)
++    {
++        struct sockaddr_in to = {0};
++        to.sin_family = AF_INET;
++        to.sin_port = htons(console_req->candidates[i].port);
++        if(inet_pton(AF_INET, console_req->candidates[i].addr, &to.sin_addr) == 1)
++            sendto(session->ipv4_sock, req, sizeof(req), 0, (struct sockaddr *)&to, sizeof(to));
++    }
++    ttl = 64;
++    setsockopt(session->ipv4_sock, IPPROTO_IP, IP_TTL, &ttl, sizeof(ttl));
+ }
+ 
+ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session_punch_hole(Session* session, ChiakiHolepunchPortType port_type)
+@@ -1597,6 +1623,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session
+         goto cleanup;
+     }
+     chiaki_mutex_unlock(&session->stop_mutex);
++
++    knock(session, console_req);
+ 
+     // Send our own OFFER
+     const int our_offer_req_id = session->local_req_id;

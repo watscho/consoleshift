@@ -78,10 +78,10 @@
 	self.hintTop.constant = top;
 }
 
-// Once per connection, for 5 seconds, and only if the delay is longer than it has to be. It does not stop the game.
+// Once per connection, for 5 seconds, and only if the delay is longer than it has to be at home. It does not stop the game.
 - (void)showTip {
 	double d = self.player.delay;
-	if (_tipSeen || [self autoOn] || d < FIRST_DELAY + 0.01 || ![self playing] || !self.player.lastVideo || self.mini ||
+	if (_tipSeen || _far || [self autoOn] || d < FIRST_DELAY + 0.01 || ![self playing] || !self.player.lastVideo || self.mini ||
 	    !self.hint.hidden || !self.typing.hidden || ![NSUserDefaults.standardUserDefaults boolForKey:@"hints"])
 		return;
 	_tipSeen = YES;
@@ -113,6 +113,7 @@
 // What helps on this side of the router
 - (NSString *)cure:(Side)s {
 	if (s == SIDE_MAC) return self.router.wifi ? @"Turning AirDrop off or a cable to the Mac helps." : @"Check the Mac's cable.";
+	if (s == SIDE_PS5 && _far) return @"A lighter picture helps most.";
 	return s == SIDE_PS5 ? @"A cable to the PS5 helps most." : @"";
 }
 
@@ -157,7 +158,10 @@
 	for (NSArray *x in _net)
 		if (nl < 3 || [x[0] boolValue]) by.all += [x[3] intValue], by.mac += [x[4] intValue];
 	Side side = sideOf(by);
-	NSString *where = side == SIDE_PS5 ? @" on the PS5's side" : side == SIDE_MAC ? @" on the Mac's side" : nil, *t, *d, *y;
+	NSString *where = side == SIDE_PS5   ? _far ? @" on the way from home" : @" on the PS5's side"
+	                  : side == SIDE_MAC ? @" on the Mac's side"
+	                                     : nil,
+	         *t, *d, *y;
 	NSString *held = where ? [@"Frames are held up" stringByAppendingString:where] : @"Frames are arriving late";
 	if (_hintKind == 2) {
 		t = held;

@@ -7,6 +7,36 @@ Bug reports, ideas and code are welcome.
 Write what you did, what you expected and what happened, with your macOS version, Mac model and how the PS5 is connected (cable or Wi-Fi). The
 log helps: see [Reporting a problem](docs/troubleshooting.md#reporting-a-problem). Never attach `accounts.plist` or anything with `token` or `npsso`.
 
+## Build it yourself
+
+A Mac with Apple silicon and macOS 26 can build the app from the source with two commands. macOS does not block an app that was built on the same Mac.
+It needs [Homebrew](https://brew.sh) and Apple's command line tools (`xcode-select --install` in Terminal).
+
+1. Get the code: press the green **Code** button on GitHub, then **Download ZIP**, and open the downloaded file.
+2. Open **Terminal**, type `cd` and a space, drag the unpacked folder into the window and press Return.
+3. Check the Mac and install the two libraries the build needs. If something is missing, the command says what to do.
+
+   ```bash
+   make setup
+   ```
+
+4. Build the app and put it into Applications:
+
+   ```bash
+   make install
+   ```
+
+5. Open **ConsoleShift** from Applications. When macOS asks about devices on your local network, press **Allow**.
+
+| What you see | What to do |
+|---|---|
+| `make: command not found` or a window about developer tools | Run `xcode-select --install`, wait until it finishes, try again |
+| `Missing …/libcrypto.a` or `…/libopus.a` | Run `make setup` |
+| `make setup` asks for Homebrew | Install it from <https://brew.sh>, then run `make setup` again |
+| Homebrew is not in `/opt/homebrew` | `make BREW=/path/to/homebrew` |
+
+If you give the app to someone, give them the source code too: `make package` puts both into one archive.
+
 ## Change the code
 
 ```bash

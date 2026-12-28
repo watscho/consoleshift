@@ -1,5 +1,6 @@
 // Console status, turning on and rest mode
 #import "AppInternal.h"
+#import "SignIn.h"
 
 NSString *const kWakeHint = @"To let this Mac turn it on, open Settings → System → Power Saving → Features Available in Rest Mode on the "
                             @"PS5 and turn on Stay Connected to the Internet and Enable Turning On PS5 from Network.";
@@ -19,15 +20,25 @@ NSString *const kWakeHint = @"To let this Mac turn it on, open Settings → Syst
 	if (_polling || self.home.hidden || !self.accounts.count || atomic_load(&gRunning)) return;
 	BOOL seen = _pollHidden || self.win.occlusionState & NSWindowOcclusionStateVisible || _iconOpen;
 	if (!seen && !(self.icon && (_expect || CACurrentMediaTime() >= _nextPoll))) return;
+	NSDictionary *a = self.recent.firstObject;
+	Route way = wayOf(a);
+	if (way == WAY_PSN) { // any question to PSN about the PS5 would turn it on
+		if (_state) [self state:0 app:nil ip:nil];
+		return;
+	}
 	_polling = YES;
-	NSString *host = self.recent.firstObject[@"host"] ?: @"", *mine = self.recent.firstObject[@"console"];
+	NSString *host = (way == WAY_ADDRESS ? a[@"home"] : a[@"host"]) ?: @"", *mine = a[@"console"];
 	BOOL walk = seen && _misses % 12 == 2; // gone: search the whole network about once a minute in case the address changed
 	dispatch_async(self.statusQ, ^{
 		Found f = {0};
-		BOOL ok = findPS5(host.UTF8String, mine.UTF8String, walk, &f);
+		char far[INET_ADDRSTRLEN];
+		BOOL ok = way == WAY_ADDRESS ? lookUp(host.UTF8String, far) && askPS5(far, mine.UTF8String, &f)
+		                             : findPS5(host.UTF8String, mine.UTF8String, walk, &f);
 		NSString *app = @(f.app), *ip = @(f.ip);
 		dispatch_async(dispatch_get_main_queue(), ^{
 			self->_polling = NO;
+			NSDictionary *now = self.recent.firstObject;
+			if (now != a || wayOf(now) != way) return [self poll]; // the user has chosen another way meanwhile
 			self->_misses = ok ? 0 : self->_misses + 1;
 			self->_nextPoll = CACurrentMediaTime() + MIN(30 * MAX(self->_misses, 1), 300);
 			[self state:ok ? f.code : 0 app:app ip:ip];
@@ -41,8 +52,10 @@ NSString *const kWakeHint = @"To let this Mac turn it on, open Settings → Syst
 
 - (void)state:(int)code app:(NSString *)app ip:(NSString *)ip {
 	double now = CACurrentMediaTime();
-	if (!code && _misses < 2 && _state) return; // one missing answer means nothing yet
-	_state = code ?: -1;
+	BOOL blind = wayOf(self.recent.firstObject) == WAY_PSN; // nobody tells
+	if (!code && _misses < 2 && _state && !blind) return;   // one missing answer means nothing yet
+	_state = code ?: blind ? 0 : -1;
+	if (code) _seenAt = ip;
 	if (code == 200 && [self.homeMsg.stringValue hasSuffix:kWakeHint]) self.homeMsg.hidden = YES; // it is on after all
 	if (_expect && (code == _expect || now > _expectEnd)) {
 		if (_expect == 200 && code != 200) {
@@ -60,6 +73,7 @@ NSString *const kWakeHint = @"To let this Mac turn it on, open Settings → Syst
 
 - (void)showState:(NSString *)app {
 	self.stateRow.hidden = !self.accounts.count;
+	Route way = wayOf(self.recent.firstObject);
 	BOOL on = _state == 200, rest = _state == 620;
 	self.statusDot.textColor = _expect ? NSColor.systemYellowColor
 	                           : on    ? NSColor.systemGreenColor
@@ -69,7 +83,9 @@ NSString *const kWakeHint = @"To let this Mac turn it on, open Settings → Syst
 	                              : _expect == 620 ? @"The PS5 is going into rest mode…"
 	                              : on             ? (app.length ? [@"PS5 is on: " stringByAppendingString:app] : @"PS5 is on")
 	                              : rest           ? @"PS5 is in rest mode"
-	                              : _state         ? @"PS5 not found: it is off or on another network"
+	                              : way == WAY_PSN ? @"Online through PSN: the PS5 turns on when you connect"
+	                              : _state         ? way == WAY_ADDRESS ? @"The PS5 doesn't answer at your home address"
+	                                                                    : @"PS5 not found: it is off or on another network"
 	                                               : @"Looking for the PS5…";
 	self.powerBtn.hidden = _expect || !(on || rest);
 	self.powerBtn.title = rest ? @"Turn On" : @"Rest Mode…";
@@ -102,7 +118,8 @@ NSString *const kWakeHint = @"To let this Mac turn it on, open Settings → Syst
 	self.homeMsg.hidden = YES;
 	LogLine(@"turning the console on");
 	_lastWake = CACurrentMediaTime();
-	wakePS5([k[@"host"] UTF8String], k[@"regist_key"]);
+	NSString *at = wayOf(k) == WAY_LOCAL ? k[@"host"] : _seenAt;
+	if (at) wakePS5(at.UTF8String, k[@"regist_key"]);
 	[self expect:200];
 }
 
@@ -212,11 +229,14 @@ BOOL macLeaves(NSAppleEventDescriptor *e) {
 	atomic_store(&gWant, true);
 	atomic_store(&gRestSent, false);
 	[self.pairWin close];
+	[self.sign.window close];
 	self.home.hidden = YES;
 	NSMutableArray *list = [NSMutableArray new];
-	for (NSDictionary *k in self.recent) [list addObject:[k copy]];
+	Route way = wayOf(self.recent.firstObject); // the PS5 was seen over this one; through PSN a call would turn it on first
+	for (NSDictionary *k in self.recent)
+		if (way != WAY_PSN && wayOf(k) == way) [list addObject:[k copy]];
 	dispatch_async(self.ctl, ^{
-		NSString *msg = nil;
+		NSString *none = @"Couldn't put the PS5 in rest mode: no connection to it.", *msg = none;
 		int busy = 0;
 		self->_tries = 0;
 		self->_mayWake = NO;
@@ -229,7 +249,7 @@ BOOL macLeaves(NSAppleEventDescriptor *e) {
 				usleep(2000000);
 				continue;
 			}
-			msg = r ? refusal(r, list[i][@"name"]) : @"Couldn't put the PS5 in rest mode: no connection to it.";
+			msg = r ? refusal(r, list[i][@"name"]) : none;
 			i++; // another account may have been active: try the next one
 		}
 		[self finish:atomic_load(&gRestSent) || !atomic_load(&gWant) ? nil : msg];

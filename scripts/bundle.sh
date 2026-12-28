@@ -6,6 +6,7 @@ A="$2/Contents"
 rm -rf "$2"; mkdir -p "$A/MacOS" "$A/Resources/licenses"
 cp "$1" "$A/MacOS/ConsoleShift"
 cp resources/Info.plist "$A/Info.plist"
+plutil -insert ConsoleShiftBuilt -date "$(date -u -r "$(stat -f %m "$1")" +%Y-%m-%dT%H:%M:%SZ)" "$A/Info.plist" # see thisBuild in Log.m
 if [ -n "${3:-}" ]; then # the test app: its own settings, and files with keys must not open in it
 	plutil -replace CFBundleIdentifier -string "$3" "$A/Info.plist"
 	plutil -remove CFBundleDocumentTypes "$A/Info.plist"; plutil -remove UTExportedTypeDeclarations "$A/Info.plist"

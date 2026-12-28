@@ -9,6 +9,8 @@
 #import "Router.h"
 #import "Views.h"
 
+@class SignIn;
+
 @interface DelayScale : NSStackView // a slider for any delay, with the number next to it
 @property NSSlider *slider;
 @property NSTextField *text;
@@ -18,7 +20,6 @@
 @interface App : NSObject <NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSTextFieldDelegate, WKNavigationDelegate>
 @property Player *player;
 @property NSWindow *win;
-@property NSView *picture;                                 // holds the layer of the player
 @property dispatch_queue_t ctl;                            // serial queue that runs the watching loop
 @property Router *router;                                  // asked while there is a session: on whose side is the trouble
 @property NSString *watching;                              // name of the account on screen
@@ -50,6 +51,11 @@
 @property WKWebView *web; // exists only during an ID lookup
 @property NSTimer *webTimer;
 
+// Playing over the internet
+@property SignIn *sign; // exists only while the user signs in
+@property NSTextField *farField, *farSay;
+@property NSButton *farFind;
+
 // Panel over the picture
 @property NSView *hud;
 @property NSButton *muteBtn, *micBtn, *recBtn, *clipBtn, *shareBtn, *miniBtn, *padBtn, *keyBtn;
@@ -80,7 +86,7 @@
 @property KeysEditor *keysEditor;
 @property NSMenu *gameMenu;
 @property NSPopUpButton *homeGame;
-@property NSTextField *homeNote;
+@property NSTextField *homeNote, *homeBuild;
 
 - (void)say:(NSString *)s; // connection message, nil hides it; any thread
 @end

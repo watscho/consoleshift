@@ -1,0 +1,13 @@
+--- a/lib/src/session.c
++++ b/lib/src/session.c
+@@ -475,7 +475,10 @@ static void *session_thread_func(void *arg)
+ 		chiaki_regist_start(&regist, session->log, &info, regist_cb, session);
+ 		chiaki_cond_timedwait_pred(&session->state_cond, &session->state_mutex, 10000, session_check_state_pred_regist, session);
+ 		chiaki_regist_stop(&regist);
++		// Changed for ConsoleShift on 2026-12-27: without the lock, or a stop now waits forever for a thread whose regist_cb wants it.
++		chiaki_mutex_unlock(&session->state_mutex);
+ 		chiaki_regist_fini(&regist);
++		chiaki_mutex_lock(&session->state_mutex);
+ 		CHECK_STOP(quit);
+ 	}
+ 	if(session->auto_regist)

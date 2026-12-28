@@ -54,6 +54,7 @@
 - (BOOL)stays:(NSString *)action layout:(int)l; // one press holds the button, the next one lets it go
 - (void)stay:(BOOL)on action:(NSString *)action layout:(int)l;
 - (void)reset:(int)l;        // back to the ready-made keys
+- (void)resetAll;            // all games and settings as on the first start, the user's own profiles go. The chosen game stays
 - (BOOL)handle:(NSEvent *)e; // YES: the game took the event
 - (int)wheel:(NSEvent *)e;   // code of the step this scrolling makes, -1 if none yet
 - (void)press:(int)code down:(BOOL)d;

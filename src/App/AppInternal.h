@@ -40,10 +40,6 @@ NSString *momentName(int seconds); // "30 Seconds", "Minute"
 NSString *firstSentence(NSString *s);
 NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 
-#define SHAPE (16 / 9.0) // of every picture the PS5 sends
-#define CUT 0.16         // the most that Fill the Screen takes: enough for 16:10 and 3:2, too little for half a screen or a very wide one
-double cutOff(CGSize place);
-
 @interface App () {
   @package
 	// adding an account
@@ -75,6 +71,14 @@ double cutOff(CGSize place);
 	NSMenuItem *_iconTop;
 	BOOL _iconOpen; // the menu of the menu bar icon is open
 	BOOL _mayWake, _wakeFailed, _polling;
+	// over the internet
+	BOOL _far;         // the current session goes there
+	NSString *_seenAt; // where the PS5 answered last, for turning it on
+	int _calls;        // through PSN since the last picture
+	BOOL _newToken;    // PSN refused the current one
+	NSData *_duid;     // the console that is being called
+	NSString *_noUse;  // why it makes no sense to go on
+	void (^_farCheck)(void);
 	// keyboard and mouse
 	BOOL _kb;        // playing with the keyboard
 	BOOL _locked;    // the game has the mouse now
@@ -130,15 +134,12 @@ double cutOff(CGSize place);
 	NSInteger _micMay;                    // the answer of macOS about the microphone
 }
 - (NSTextField *)label:(NSString *)s size:(CGFloat)sz;
-- (void)syncPixels;
 @end
 
 // App+Menu.m: the menu bar and the quality choice
 @interface App (Menu)
 - (void)buildMenu;
 - (void)toggleSharp:(id)x;
-- (void)toggleFill:(id)x;
-- (NSString *)fillText:(CGSize)screen;
 - (void)useSharp:(BOOL)on;
 - (void)pickQuality:(NSMenuItem *)i;
 - (void)pickPopup:(NSPopUpButton *)b;
@@ -344,6 +345,24 @@ void closeVoice(void); // before gSession is gone
 - (void)deleteRow:(NSButton *)b;
 @end
 
+// App+Online.m: Local or Online, signing in to PSN, the address of the home and both ways over the internet
+NSString *wayName(Route w);
+NSString *homeName(NSString *s); // the address if it can be one, otherwise nil
+@interface App (Online)
+- (NSPopUpButton *)wayMenu:(NSDictionary *)a;
+- (void)pickWay:(NSPopUpButton *)b;
+- (void)wayChanged:(NSString *)msg;
+- (BOOL)readyFor:(NSDictionary *)a then:(void (^)(void))then;
+- (void)askHome:(NSMutableDictionary *)a then:(void (^)(void))then;
+- (void)findHome:(NSButton *)b;
+- (void)signIn:(NSMutableDictionary *)a then:(void (^)(void))then;
+- (void)signOut:(NSMutableDictionary *)a;
+- (BOOL)ask:(NSDictionary *)k found:(Found *)f;
+- (void)sayNoHome;
+- (ChiakiHolepunchSession)call:(NSDictionary *)k found:(Found *)f;
+- (void)noPicture;
+@end
+
 // App+Pairing.m: adding an account: ID lookup and linking with the code from the PS5
 @interface App (Pairing)
 - (void)showPair;
@@ -397,6 +416,8 @@ BOOL macLeaves(NSAppleEventDescriptor *e); // the Mac itself wants the app to qu
 - (BOOL)ours;
 - (BOOL)wake:(NSData *)key at:(const char *)ip console:(const char *)mine;
 - (void)met:(Found)f with:(NSString *)uid;
+- (BOOL)search:(NSDictionary *)k found:(Found *)f;
+- (BOOL)rouse:(NSData *)key at:(Found *)f;
 - (double)oneSession:(NSDictionary *)k;
 @end
 

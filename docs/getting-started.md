@@ -9,7 +9,8 @@ Allow, turn it on in **System Settings → Privacy & Security → Local Network*
 
 ## Add your account
 
-The app needs two things: the number of your PlayStation account and a one-time code from the PS5. It never needs your password.
+The app needs two things: the number of your PlayStation account and a one-time code from the PS5. It does not need your password. Do this at home,
+on the same network as the PS5, also if you want to play [away from home](#play-away-from-home) later.
 
 ![The Add Account window](images/add-account.png)
 
@@ -56,10 +57,6 @@ choose the account that the game is running under.
   The scale next to the list sets any other delay from 0.05 to 3 seconds. It is also in the View menu as **Custom** and works while you watch.
 - **Sharper Picture** (⌘E, in the View menu): letters and edges look clearer when the window is larger than the PS5's 1080p. It is not 4K:
   details that the PS5 did not send cannot appear. It takes some work from the Mac's graphics processor, so on battery you may prefer it off.
-- **Fill the Screen** (⇧⌘F, in the View menu): the PS5's picture is wider than the screen of a MacBook, so full screen has a black bar above and below.
-  With this on there are none, and about 5% of the picture is cut off on the left and on the right. The menu says how much it is on your screen. If
-  a map or a counter at the edge of a game gets cut, press ⇧⌘F again. Some games can also move them inwards in their own settings.
-  Screenshots and recordings keep the whole picture. On very wide screens and when two apps share the screen the bars stay.
 - Move the mouse over the picture to see the sound and capture buttons.
 
 If the connection is lost, the app connects again by itself.
@@ -68,6 +65,61 @@ If the connection is lost, the app connects again by itself.
 
 On the PS5 open **Settings → System → Power Saving → Features Available in Rest Mode** and turn on **Stay Connected to the Internet** and
 **Enable Turning On PS5 from Network**. This works from rest mode only, not when the console is switched off completely.
+
+## Play away from home
+
+Next to the name of every account is a list. It says how ConsoleShift reaches the PS5:
+
+| | Where you are | What it needs |
+|---|---|---|
+| **Local** | At home | Nothing more. Every account starts with it |
+| **Online: PSN** | Anywhere with internet | One sign-in to PSN |
+| **Online: Home Address** | Anywhere with internet | Open ports in your router at home, if you know how to set them up |
+
+Begin with PSN. It needs nothing at home, and no port has to be open. When you are back home, choose **Local** again: it is quicker and needs no internet.
+
+> Online is new. On the network at home the picture came through PSN from a real PS5, from another network it was not tried yet. So
+> try it before you count on it: connect the Mac to the hotspot of a phone, and you are away from home for the PS5.
+
+### Before you leave
+
+1. Add the account at home and connect once.
+2. Turn on both settings for rest mode on the PS5, see [above](#turn-the-ps5-on-from-the-mac), and leave the PS5 in rest mode or on. If it is
+   switched off completely, nobody can turn it on from far away.
+3. Choose **Online: PSN** and sign in, see below. ConsoleShift says which PS5 it has found.
+
+### Online: PSN
+
+Choose it in the list, and Sony's own sign-in page opens. Sign in with the account of this row, another one is refused. ConsoleShift does not read
+or keep your password. If the page does not work there, or you sign in with a passkey, press **Use My Browser…** and follow the three steps.
+
+Now press **Connect**. Sony's servers call the PS5 and turn it on from rest mode, that can take a minute. The picture then comes directly from your PS5 and
+not through Sony. Whether the PS5 is on or not, ConsoleShift does not know before you connect, and the button that turns it on is not there: Connect
+does that.
+
+- PSN ends a sign-in from time to time. ConsoleShift then says so, and **Connect** opens Sony's page again.
+- **Sign Out of PSN** in the same list deletes the key for PSN from the Mac.
+- A VPN on the Mac often gets in the way. ConsoleShift says so if one is on: turn it off before you press **Connect**.
+- [Typing on the PS5](controls.md#typing-on-the-ps5) from the Mac does not work over PSN yet. The PS5 shows its own keyboard.
+- Some networks let no direct way through, for example in hotels and offices. Try another one, such as the hotspot of a phone.
+
+### Online: Home Address
+
+For this the router has to let the Mac in from outside:
+
+1. In the settings of your router give the PS5 an address that does not change, and pass these ports on to it: **9295 (TCP)** and **9296, 9297 and 9302
+   (UDP)**. Most routers call it port forwarding.
+2. While you are at home choose **Home Address…** in the list, press **Find** and then **Save**.
+
+Many providers change the address of a home from time to time. A name that follows it, from a DynDNS service, keeps working, and many routers offer one.
+If your provider shares one address among several homes, this way does not work at all.
+
+An open port can be seen by everybody on the internet, and the connection begins without encryption. So choose this way only if PSN does not work for
+you.
+
+### The picture
+
+At 1080p the PS5 sends about 10 to 12 Mbit/s, and your internet at home has to send that much. If the picture stutters, choose 720p and a longer delay.
 
 ## Rest mode when you finish
 

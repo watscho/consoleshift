@@ -161,7 +161,8 @@
 	BOOL on = ![self canType];
 	[NSUserDefaults.standardUserDefaults setBool:on forKey:@"typing"];
 	if (!on) [self endTyping:@"switched off"];
-	if (on && atomic_load(&gLive) && !gSession.connect_info.enable_keyboard) [self toast:@"Works from the next connection"];
+	if (on && atomic_load(&gLive) && !gSession.connect_info.enable_keyboard)
+		[self toast:gSession.holepunch_session ? @"Not with Online: PSN yet" : @"Works from the next connection"];
 	LogLine(@"typing on the PS5: %d", on);
 }
 

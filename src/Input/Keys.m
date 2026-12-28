@@ -726,6 +726,16 @@ static int at(Map *m, NSString *a, int i) {
 	[self keepKeys];
 	[self keep:[self staying] as:@"stay"];
 }
+- (void)resetAll {
+	NSString *g = @([self game]->id);
+	[_all removeAllObjects];
+	_talk[0] = _talk[1] = -1;
+	// the first three are from version 0.9.0, see load:, the last two are in the Keyboard menu
+	for (NSString *k in @[ @"mouseSpeed", @"mouseDead", @"mouseInvert", @"talk", @"talkstays", @"carkeys", @"typing" ])
+		[NSUserDefaults.standardUserDefaults removeObjectForKey:k];
+	[self load:g];
+	[self choose:g];
+}
 
 #pragma mark Presses
 

@@ -1,14 +1,5 @@
 # Troubleshooting
 
-## Building
-
-| What you see | What to do |
-|---|---|
-| `make: command not found` or a window about developer tools | Run `xcode-select --install`, wait until it finishes, try again |
-| `Missing …/libcrypto.a` or `…/libopus.a` | Run `make setup` |
-| `make setup` asks for Homebrew | Install it from <https://brew.sh>, then run `make setup` again |
-| Homebrew is not in `/opt/homebrew` | `make BREW=/path/to/homebrew` |
-
 ## Connecting
 
 | What you see | What to do |
@@ -23,11 +14,30 @@
 | The nickname is not found | Check the spelling: it is the Online ID, not the e-mail. Or [find the ID yourself](getting-started.md#find-the-account-id-yourself) |
 | The code is not accepted | Every code works once and for a short time. Choose Link Device again. The PS5 must be signed in to the same account |
 
-To see what the app sees, run this. It prints whether the PS5 was found, its address, and 200 (on) or 620 (rest mode):
+To see what the app sees on the home network, run this. It prints whether the PS5 was found, its address, and 200 (on) or 620 (rest mode):
 
 ```bash
 /Applications/ConsoleShift.app/Contents/MacOS/ConsoleShift --find
 ```
+
+## Away from home
+
+First of all, does the account say **Online** in the list? How it is set up is in [Play away from home](getting-started.md#play-away-from-home).
+
+| What you see | What to do |
+|---|---|
+| **The PS5 isn't on the network** | The account is on **Local**. Choose **Online: PSN** in the list next to its name |
+| **PSN knows no PS5 with Remote Play** | On the PS5 sign in with this account and turn on Settings → System → Remote Play → Enable Remote Play |
+| **The PS5 didn't answer to a call through PSN** | It is switched off, has no internet, or sleeps without the two [rest mode settings](getting-started.md#turn-the-ps5-on-from-the-mac). Out of rest mode it may need more than one call |
+| **A VPN is on, and it often gets in the way** | Turn it off before you press Connect. Through a VPN a direct way to the PS5 is found only by luck. At home choose **Local** |
+| **No direct way leads to it from this network** | The network you are in does not let it through. Try the hotspot of a phone, or a home address |
+| **The picture doesn't get through from this network** | The same |
+| The TV says again and again that a device was connected and disconnected | The PS5 lets ConsoleShift in, but the picture finds no way. After the fifth try the app says what to do |
+| **The PSN sign-in is over** | Press Connect and sign in again. PSN ends sign-ins from time to time |
+| **This was another PSN account** | Every account in the list needs its own sign-in. Sign in with the one this row was added with |
+| Sony's page does not load or does not accept a passkey | Press **Use My Browser…** in the same window |
+| **The PS5 at your home doesn't answer** | Check the four ports in the router. The address may have changed: at home choose **Home Address…** and press **Find** |
+| The picture stutters | Choose 720p and a longer delay. What counts is how much your internet at home can send, not how much it receives |
 
 ## Playing
 
@@ -59,9 +69,8 @@ To see what the app sees, run this. It prints whether the PS5 was found, its add
 | What you see | What to do |
 |---|---|
 | The picture stutters | Choose a longer delay or **Auto** in the View menu, or raise it little by little with **Custom** there, or 720p in the Quality menu. Connect the PS5 to the router with a cable |
-| Black bars above and below the picture in full screen | Press ⇧⌘F for Fill the Screen. It cuts a little off the left and right |
-| Something at the edge of the game is cut off | Fill the Screen is on. Press ⇧⌘F to see the whole picture |
 | Letters look soft in a large window | Press ⌘E for Sharper Picture. Pressing it again shows the difference |
+| Black bars above and below the picture in full screen | The PS5's picture is wider than the screen of a MacBook. Nothing is missing |
 | Colours look pale | Choose 1080p without HDR in the Quality menu |
 | Some apps and scenes are black | The PS5 blocks streaming of films and of scenes that a game protects. ConsoleShift cannot change this |
 | No sound | Look at the volume slider under the account list, at Sound → Mute, and at the device chosen in Sound → Output |
@@ -127,6 +136,9 @@ An empty place means that there was nothing to measure.
 
 ## Reporting a problem
 
+Say which build you have: **ConsoleShift → About ConsoleShift** shows the version and when it was built. The bottom right corner of the account list
+and the first line of the log say the same.
+
 The log of the last launch is in the temporary folder:
 
 ```bash
@@ -136,5 +148,5 @@ open -R "$TMPDIR/consoleshift.log"
 While you watch, a line with `TIME` comes every 5 seconds. For example, `real delay 150.2 ms` is the time from a frame's arrival at the Mac to the
 screen, and `40.0 ms behind the stream` means that a delay shorter than that shows some frames late. The line with `WAY` after it is about the router.
 
-It has no keys or account IDs, but it does have the address of your PS5 at home. Look through it before you publish it. Never attach
-`accounts.plist`: it opens your console.
+It has no keys or account IDs and no address on the internet, but it does have the address of your PS5 inside your home. Look through it before you
+publish it. Never attach `accounts.plist`: it opens your console.

@@ -87,7 +87,10 @@ NSString *firstSentence(NSString *s) {
 	else
 		for (NSDictionary *a in self.recent) {
 			NSString *t = self.accounts.count == 1 ? @"Connect" : [@"Connect as " stringByAppendingString:a[@"name"]];
-			add(t, @selector(iconConnect:), rest ? @"Turns the PS5 on first" : nil).representedObject = a[@"uid"];
+			NSString *how = wayOf(a) == WAY_LOCAL ? nil : wayName(wayOf(a));
+			if (rest && wayOf(a) != WAY_PSN)
+				how = how ? [how stringByAppendingString:@", turns the PS5 on first"] : @"Turns the PS5 on first";
+			add(t, @selector(iconConnect:), how).representedObject = a[@"uid"];
 		}
 	if (self.accounts.count) {
 		[l addObject:NSMenuItem.separatorItem];

@@ -8,4 +8,5 @@
 5. On the PS5 open **Settings → System → Remote Play → Link Device** and type the 8 digits into the app.
 
 The complete guide and the full source code are at https://github.com/watscho/consoleshift. If you got the app in a ZIP, the source is also
-next to it, in the folder `source`. If you do not want to run a program built by someone else, build it yourself: see `README.md` there.
+next to it, in the folder `source`. If you do not want to run a program built by someone else, build it yourself: see `CONTRIBUTING.md`
+there.

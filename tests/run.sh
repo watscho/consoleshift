@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs the self-tests: tests/run.sh <test app> [name of one test]
-# No console, controller or permission is needed. Windows appear for up to two minutes; do not close them.
+# No console, controller or permission is needed. Windows appear for up to two minutes; do not close them. With CONSOLESHIFT_QUIET=1 they are
+# invisible and never take the focus, so somebody can go on using the Mac.
 # Every test runs in its own copy of the app with its own settings and home folder, so your accounts are never touched.
 set -uo pipefail
 APP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; ONLY="${2:-}"
@@ -34,6 +35,10 @@ start connect    20 'connect done'                   --connecttest
 start losses     10 'losses ok'                      --losstest
 start log        10 'log ok'                         --logtest
 start side       20 'side ok'                        --sidetest
+start psn        60 'psn ok'                         --psntest way
+start psn-asleep 60 'psn ok'                         --psntest asleep
+start online     60 'online done'                    --onlinetest list "$OUT/online.png"
+start online-psn 90 'online done'                    --onlinetest psn "$OUT/online-psn.png"
 start nickname   20 'window closed: searching 0'     --nicktest
 start mouse      10 'mouse ok'                       --mousetest
 start shortcuts  15 'shortcuts ok'                   --shortcuttest
@@ -57,7 +62,6 @@ start air        60 'air done'                       --airtest
 start mic        45 'mic done'                       --mictest "$CLIPS/count.h265" "$OUT/mic.png"
 start share      45 'share done'                     --sharetest "$CLIPS/count.h265" "$OUT/share.png"
 start share-hdr  45 'share done'                     --sharetest "$CLIPS/ramp.h265" "$OUT/share-hdr.png" hdr
-start fill       20 'fill done'                      --filltest "$CLIPS/count.h265" "$OUT/fill.png"
 start quit       30 'quit done'                      --endtest rest "$OUT/quit.png"
 start quit-on    15 'quit done'                      --endtest on
 start quit-mac   15 'quit done'                      --endtest mac

@@ -94,6 +94,14 @@
 	[self.stateRow.widthAnchor constraintLessThanOrEqualToConstant:580].active = YES;
 	s.translatesAutoresizingMaskIntoConstraints = NO;
 	[h addSubview:s];
+	NSTextField *v = self.homeBuild = [NSTextField labelWithString:[@"ConsoleShift " stringByAppendingString:thisBuild()]];
+	v.font = [NSFont systemFontOfSize:11];
+	v.textColor = NSColor.secondaryLabelColor;
+	v.selectable = YES;
+	v.translatesAutoresizingMaskIntoConstraints = NO;
+	[h addSubview:v];
+	NSLayoutConstraint *low = [v.bottomAnchor constraintEqualToAnchor:h.bottomAnchor constant:-12];
+	low.priority = 490; // in the smallest window it moves down instead of covering the last line
 	NSLayoutConstraint *fit = [sc.heightAnchor constraintEqualToAnchor:self.rows.heightAnchor];
 	fit.priority = 490; // below 500: a long list scrolls instead of stretching the window
 	[NSLayoutConstraint activateConstraints:@[
@@ -101,7 +109,9 @@
 		[s.widthAnchor constraintEqualToConstant:580], [s.heightAnchor constraintLessThanOrEqualToAnchor:h.heightAnchor constant:-32],
 		[sc.widthAnchor constraintEqualToConstant:580], fit, [self.rows.topAnchor constraintEqualToAnchor:sc.contentView.topAnchor],
 		[self.rows.leadingAnchor constraintEqualToAnchor:sc.contentView.leadingAnchor],
-		[self.rows.widthAnchor constraintEqualToConstant:580], [self.homeMsg.widthAnchor constraintEqualToConstant:580]
+		[self.rows.widthAnchor constraintEqualToConstant:580], [self.homeMsg.widthAnchor constraintEqualToConstant:580],
+		[v.trailingAnchor constraintEqualToAnchor:h.trailingAnchor constant:-16],
+		[v.topAnchor constraintGreaterThanOrEqualToAnchor:s.bottomAnchor constant:2], low
 	]];
 }
 
@@ -143,7 +153,9 @@
 	cp.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:11 weight:NSFontWeightRegular];
 	NSStackView *idr = [NSStackView stackViewWithViews:@[ i, cp ]];
 	idr.spacing = 6;
-	NSStackView *t = [NSStackView stackViewWithViews:@[ n, idr, d ]];
+	NSStackView *top = [NSStackView stackViewWithViews:@[ n, [self wayMenu:a] ]];
+	top.spacing = 8;
+	NSStackView *t = [NSStackView stackViewWithViews:@[ top, idr, d ]];
 	t.orientation = NSUserInterfaceLayoutOrientationVertical;
 	t.alignment = NSLayoutAttributeLeading;
 	t.spacing = 2;
@@ -160,7 +172,7 @@
 	r.layer.backgroundColor = [NSColor colorWithWhite:0.16 alpha:1].CGColor;
 	r.distribution = NSStackViewDistributionFill;
 	[t setHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-	for (NSTextField *l in @[ n, d ]) [l setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+	[d setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 	[n setContentCompressionResistancePriority:200 forOrientation:NSLayoutConstraintOrientationHorizontal];
 	[r.widthAnchor constraintEqualToConstant:580].active = YES;
 	[r.heightAnchor constraintGreaterThanOrEqualToAnchor:t.heightAnchor constant:20].active = YES;

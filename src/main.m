@@ -15,6 +15,7 @@ int main(int argc, const char **argv) {
 				       [lp stringByAppendingFormat:@".%d", i + 1].fileSystemRepresentation);
 		gLog = fopen(lp.UTF8String, "w");
 		if (gLog) chmod(lp.UTF8String, 0600);
+		LogLine(@"ConsoleShift %@", thisBuild());
 		chiaki_log_init(&gCLog, CHIAKI_LOG_INFO | CHIAKI_LOG_WARNING | CHIAKI_LOG_ERROR, chiakiLog,
 		                NULL); // no debug level: keys may show up there
 		if (chiaki_lib_init() != CHIAKI_ERR_SUCCESS) return 1;

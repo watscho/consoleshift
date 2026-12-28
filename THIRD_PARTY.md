@@ -7,7 +7,7 @@ The app itself carries this page and all licence texts in `ConsoleShift.app/Cont
 
 | What | Version | Licence | What it does here | Changed? |
 |---|---|---|---|---|
-| [chiaki-ng](https://github.com/streetpea/chiaki-ng), library part | v1.10.1 | AGPL-3.0 with OpenSSL exception | The whole Remote Play protocol | [Three changes](#our-changes-to-chiaki-ng) |
+| [chiaki-ng](https://github.com/streetpea/chiaki-ng), library part | v1.10.1 | AGPL-3.0 with OpenSSL exception | The whole Remote Play protocol | [Five changes](#our-changes-to-chiaki-ng) |
 | [nanopb](https://github.com/nanopb/nanopb) | 0.4.9.2 | zlib | Reads and writes the protocol's messages | No |
 | [Jerasure](https://github.com/streetpea/jerasure) | 2.0 | BSD 3-Clause | Restores lost network packets | No |
 | [GF-Complete](https://github.com/streetpea/gf-complete) | 1.0 | BSD 3-Clause | Arithmetic for Jerasure | No |
@@ -40,7 +40,7 @@ make verify
 
 ### Our changes to chiaki-ng
 
-Five files differ. The exact differences are in `third_party/patches/`.
+Seven files differ. The exact differences are in `third_party/patches/`.
 
 1. `lib/src/takion.c`, since 2026-12-25. The socket's receive buffer is 4 MB instead of 100 KB. With a heavy stream, packets were lost on the Mac
    itself because the old buffer overflowed:
@@ -54,11 +54,22 @@ Five files differ. The exact differences are in `third_party/patches/`.
 4. `lib/src/packetstats.c`, since 2026-12-27. The count of lost sound packets was wrong at the start, about every eleven minutes, when their
    16-bit numbers begin again, and after a packet that came twice. The PS5 was told about heavy losses that never happened:
    [`0004-lost-sound-packets-counted-right.patch`](third_party/patches/0004-lost-sound-packets-counted-right.patch).
+5. `lib/src/session.c`, since 2026-12-27. It matters when playing through PSN. Whoever pressed Disconnect while the PS5 was still checking who
+   connects waited forever: two threads of the library waited for each other:
+   [`0005-stop-while-registering.patch`](third_party/patches/0005-stop-while-registering.patch).
+6. `lib/src/remote/holepunch.c`, since 2026-12-28. When playing through PSN, the first packet of the PS5 came before the Mac's own. Security software
+   on the Mac dropped it and then cut that way off for good. Now the Mac writes to every address of the PS5 first:
+   [`0006-first-packet-from-here.patch`](third_party/patches/0006-first-packet-from-here.patch).
 
 ### Left out of chiaki-ng
 
-Its app and everything it needs, and the parts of the library that work over the internet: signing in to PSN, connecting from outside the home,
-and the curl library. `src/Support/NoInternet.c` stands in for them and always answers "not available".
+Its app and everything it needs. The part of the library that works over the internet, `lib/src/remote/`, is used with change 6, but without the four
+libraries it was written for: curl, json-c, libevent and miniupnpc. `src/Online/Web.m`, `Json.m` and `Wait.m` answer its calls with what macOS brings
+along. They and the short headers in `src/Online/include` were written for this project and have only the names and types the library uses. The
+declarations of curl come with Apple's tools, curl itself is not linked.
+
+Three things of that part are switched off: opening ports in the router by itself, repairing the certificate of a server, which is left to macOS, and
+loading a long public list of STUN servers. The app has a short list of its own, see [Services](#services).
 
 ### Generated code
 
@@ -86,6 +97,10 @@ python3 /path/to/nanopb/generator/nanopb_generator.py takion.pb
   out how macOS sends vibration to a DualSense over Bluetooth, and which names [DS5Dongle](https://github.com/awalol/DS5Dongle) as the source of the
   layout of that message. The wrapping of the other messages and the checksum were read in the same two files of SDL and Linux.
 
+- `src/Online/PSN.m` was written after reading how chiaki-ng's own app (AGPL-3.0) signs in to PSN, lists the consoles and starts a session through it.
+  The name and password with which an app introduces itself to Sony's sign-in page are the ones of Sony's Remote Play app, as in chiaki-ng. They
+  are the same for everybody and open nothing without the user's own sign-in.
+
 ## Made for this project
 
 The code in `src/`, `scripts/` and `tests/`, the app icon, the drawn controller in the keyboard settings, the game scene in the README and the
@@ -99,10 +114,12 @@ The code was written with the help of an AI assistant, Claude Code.
 | Service | When | What is sent |
 |---|---|---|
 | [psntools.com](https://www.psntools.com) | Only after you press **Find by Nickname** | The nickname, as when you open the site in a browser. The app loads the page out of sight and reads the account ID from it |
+| Sony: `sony.com`, `playstation.com`, `playstation.net`, `sonyentertainmentnetwork.com` | Only with **Online: PSN**: when you sign in and while connecting | What you type on Sony's sign-in page. After that the key PSN gave out for it, which of your consoles is called, and the addresses of the Mac at which the PS5 can reach it |
+| STUN servers: `stun.cloudflare.com`, `stun.l.google.com`, `stun1.l.google.com`, `stun.moonlight-stream.org` | With **Online: PSN** while connecting, and when you press **Find** in **Home Address…** | A question without any data. The answer is the address that the Mac has on the internet |
 
-The site is not ours and may change or stop at any time. Then the ID can be
+None of them is ours, and each may change or stop at any time. Without psntools.com the ID can be
 [entered by hand](docs/getting-started.md#find-the-account-id-yourself). If you publish your own version of ConsoleShift, agree on the use of the site
-with its owners or remove the button.
+with its owners or remove the button. Sony has published nothing about the way through PSN and has not approved this app or chiaki-ng.
 
 ## What the licence asks of you
 

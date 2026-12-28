@@ -1,5 +1,8 @@
 // Connecting, watching and reconnecting
 #import "AppInternal.h"
+#import "PSN.h"
+#import "SignIn.h"
+#import "Web.h"
 #include <chiaki/videoreceiver.h>
 
 ChiakiLog gCLog;
@@ -38,6 +41,11 @@ static void onEvent(ChiakiEvent *e, void *user) {
 		case CHIAKI_EVENT_KEYBOARD_OPEN:
 		case CHIAKI_EVENT_KEYBOARD_TEXT_CHANGE:
 		case CHIAKI_EVENT_KEYBOARD_REMOTE_CLOSE: [gApp keyboardEvent:e]; break;
+		case CHIAKI_EVENT_HOLEPUNCH: // the PS5 has let us in, now the picture needs a way of its own
+			LogLine(@"a way for the picture: %@", e->data_holepunch.finished ? @"open" : @"looking for it");
+			[gApp say:e->data_holepunch.finished ? @"Connecting to the PS5…" : @"Looking for a direct way for the picture…"];
+			break;
+		case CHIAKI_EVENT_REGIST: break; // it carries keys and never comes, see oneSession:
 		default: [gApp.pad event:e]; break;
 	}
 }
@@ -66,12 +74,17 @@ NSString *refusal(uint32_t r, NSString *name) {
 // We connect only on the button. If the link drops while watching, the same account reconnects by itself;
 // if the PS5 itself refuses, we go back to the list instead of knocking forever.
 - (void)view:(NSDictionary *)acc {
-	if (!acc || atomic_exchange(&gRunning, true)) return;
+	if (!acc || atomic_load(&gRunning) || ![self readyFor:acc then:^{ [self view:[self find:acc[@"uid"]]]; }]) return;
+	atomic_store(&gRunning, true);
 	atomic_store(&gWant, true);
 	atomic_store(&gRest, false);
 	atomic_store(&gRestSent, false);
 	_mayWake = YES;
 	_wakeFailed = NO;
+	_calls = 0;
+	_noUse = nil;
+	_newToken = NO;
+	_duid = nil; // maybe of another account
 	_expect = 0;
 	_typeBad = 0;
 	_hintMuted = NO;
@@ -80,12 +93,13 @@ NSString *refusal(uint32_t r, NSString *name) {
 	_carGame = self.keys.layouts.count > 1;
 	[self forgetNet];
 	[self.pairWin close];
+	[self.sign.window close];
 	NSDictionary *k = [acc copy];
 	NSString *name = k[@"name"];
 	self.home.hidden = YES;
 	self.watching = name;
 	self.win.title = [@"ConsoleShift: " stringByAppendingString:name];
-	LogLine(@"watching with an account from the list");
+	LogLine(@"watching with an account from the list, %@", wayName(wayOf(k)));
 	[self keepLines:YES];
 	[self syncPad];
 	_activity = [NSProcessInfo.processInfo
@@ -103,6 +117,14 @@ NSString *refusal(uint32_t r, NSString *name) {
 			    gReason != CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_IN_USE && gReason != CHIAKI_QUIT_REASON_SESSION_REQUEST_CONNECTION_REFUSED)
 				self->_lastEnd = CACurrentMediaTime();
 			if (!atomic_load(&gWant)) break;
+			if (self->_noUse) {
+				msg = self->_noUse;
+				break;
+			}
+			if (wayOf(k) == WAY_PSN && shown > 0 && gReason == CHIAKI_QUIT_REASON_STREAM_CONNECTION_REMOTE_SHUTDOWN) {
+				msg = @"The PS5 was turned off or put in rest mode."; // a call through PSN would turn it on again
+				break;
+			}
 			if (atomic_exchange(&gReopen, false)) {
 				pause = 2;
 				refused = 0;
@@ -161,8 +183,12 @@ NSString *refusal(uint32_t r, NSString *name) {
 		BOOL quit = self->_quitRest > 0, sent = atomic_exchange(&gRestSent, false);
 		self->_quitRest = 0;
 		if (quit && sent) return [NSApp terminate:nil];
-		if (sent) [self expect:620];
-		[self showHome:msg ?: quit ? @"Couldn't put the PS5 in rest mode: no connection to it. ConsoleShift is still open." : nil];
+		BOOL blind = wayOf(self.recent.firstObject) == WAY_PSN; // nobody tells when it is asleep
+		if (sent && !blind) [self expect:620];
+		[self showHome:msg
+		                   ?: quit        ? @"Couldn't put the PS5 in rest mode: no connection to it. ConsoleShift is still open."
+		                  : sent && blind ? @"The PS5 is going into rest mode."
+		                                  : nil];
 #ifdef CONSOLESHIFT_TESTS
 		if (self->_testShot) {
 			[self shot:self.win.contentView to:self->_testShot];
@@ -189,7 +215,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 		}
 		usleep(700000);
 		Found f = {0};
-		if (findPS5(ip, mine, NO, &f) && f.code == 200) {
+		if ((_far ? askPS5(ip, mine, &f) : findPS5(ip, mine, NO, &f)) && f.code == 200) {
 			_wokeAt = CACurrentMediaTime();
 			LogLine(@"the console turned on in %.0f s", _wokeAt - t0);
 			return YES;
@@ -215,6 +241,36 @@ NSString *refusal(uint32_t r, NSString *name) {
 	});
 }
 
+// The PS5 on the home network, awake. NO: it is not there now, and the screen says so.
+- (BOOL)search:(NSDictionary *)k found:(Found *)f {
+	if (!_wakeFailed) [self say:@"Looking for the PS5…"];
+	// neighbouring addresses are not asked every time, about once a minute
+	if (!findPS5([k[@"host"] UTF8String], [k[@"console"] UTF8String], _tries++ % 6 == 0, f)) {
+		if (f->other) LogLine(@"a PS5 answered, but not the one of this account");
+		[self say:f->other ? @"This is not the PS5 the account was added on. Turn yours on and I'll connect automatically.\n\n"
+		                     @"To play on this one, add the account again."
+		                   : @"The PS5 isn't on the network. Turn it on and I'll connect automatically.\n\n"
+		                     @"Not at home? Go back and choose Online next to the account."];
+		return NO;
+	}
+	_tries = 0;
+	return f->code != 620 || [self rouse:k[@"regist_key"] at:f];
+}
+
+// It answered from its rest mode. NO: it stays there, and the screen says why.
+- (BOOL)rouse:(NSData *)key at:(Found *)f {
+	if (atomic_exchange(&gRest, false)) {
+		atomic_store(&gRestSent, true);
+		atomic_store(&gWant, false);
+		return NO;
+	} // already asleep
+	if (_mayWake && [self wake:key at:f->ip console:f->id]) return YES;
+	[self say:_wakeFailed
+	              ? [@"The PS5 didn't turn on. Turn it on yourself and I'll connect automatically.\n\n" stringByAppendingString:kWakeHint]
+	              : @"The PS5 is in rest mode. Turn it on and I'll connect automatically."];
+	return NO;
+}
+
 // One session from the search to the disconnect. Returns how many seconds the picture was on.
 - (double)oneSession:(NSDictionary *)k {
 	atomic_store(&gReopen, false);
@@ -223,43 +279,29 @@ NSString *refusal(uint32_t r, NSString *name) {
 	gReason = CHIAKI_QUIT_REASON_NONE;
 	NSData *rk = k[@"regist_key"], *mo = k[@"rp_key"];
 	if (rk.length != 16 || mo.length != 16) return -1;
-	if (!_wakeFailed) [self say:@"Looking for the PS5…"];
+	Route way = wayOf(k);
+	_far = way != WAY_LOCAL;
 	Found f = {0};
-	// neighbouring addresses are not asked every time, about once a minute
-	if (!findPS5([k[@"host"] UTF8String], [k[@"console"] UTF8String], _tries++ % 6 == 0, &f)) {
-		if (f.other) LogLine(@"a PS5 answered, but not the one of this account");
-		[self say:f.other ? @"This is not the PS5 the account was added on. Turn yours on and I'll connect automatically.\n\n"
-		                    @"To play on this one, add the account again."
-		                  : @"The PS5 isn't on the network. Turn it on and I'll connect automatically."];
+	ChiakiHolepunchSession hole = NULL;
+	if (way == WAY_PSN ? !(hole = [self call:k found:&f]) : way == WAY_ADDRESS ? ![self ask:k found:&f] : ![self search:k found:&f])
 		return 0;
-	}
-	_tries = 0;
-	if (f.code == 620) {
-		if (atomic_exchange(&gRest, false)) {
-			atomic_store(&gRestSent, true);
-			atomic_store(&gWant, false);
-			return 0;
-		} // already asleep
-		if (!_mayWake || ![self wake:rk at:f.ip console:f.id]) {
-			[self say:_wakeFailed ? [@"The PS5 didn't turn on. Turn it on yourself and I'll connect automatically.\n\n"
-			                            stringByAppendingString:kWakeHint]
-			                      : @"The PS5 is in rest mode. Turn it on and I'll connect automatically."];
-			return 0;
-		}
-	}
 	_mayWake = _wakeFailed = NO; // wake only after Connect: if the PS5 was put to rest while watching, it must stay asleep
 	[self say:atomic_load(&gRest) ? @"Putting the PS5 in rest mode…" : @"Connecting to the PS5…"];
 	[self.player reset];
 
+	// Through PSN the message that turns the PS5's keyboard on is also the one that asks for the picture. The library sends it too early
+	// for that, and the PS5 ends its stream before anybody has seen it
 	ChiakiConnectInfo ci = {.ps5 = true,
 	                        .host = f.ip,
+	                        .holepunch_session = hole, // with it the library makes keys for this session only, the saved ones stay
 	                        .video_profile_auto_downgrade = true,
 	                        .packet_loss_max = 0.05,
 	                        .enable_idr_on_fec_failure = true,
 	                        .enable_dualsense = (self.pad.on && self.pad.isDualSense) || _asDualSense || _carGame,
-	                        .enable_keyboard = [self canType] && _typeBad < 2};
+	                        .enable_keyboard = !hole && [self canType] && _typeBad < 2};
 	memcpy(ci.regist_key, rk.bytes, 16);
 	memcpy(ci.morning, mo.bytes, 16);
+	if (hole) memcpy(ci.psn_account_id, [k[@"account"] bytes], sizeof ci.psn_account_id);
 	int pic = qGet(@"picture"), fps = qGet(@"fps");
 	unsigned mbit = kPic[pic].mbit;
 	ci.video_profile = (ChiakiConnectVideoProfile){
@@ -274,6 +316,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 	ChiakiErrorCode err = chiaki_session_init(&gSession, &ci, &gCLog);
 	if (err != CHIAKI_ERR_SUCCESS) {
 		LogLine(@"session not created: %s", chiaki_error_string(err));
+		free(hole); // the library has closed it already
 		return 0;
 	}
 	openVoice();
@@ -286,8 +329,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 	chiaki_session_set_haptics_sink(&gSession, &hs);
 	chiaki_session_set_event_cb(&gSession, onEvent, NULL);
 	chiaki_session_set_video_sample_cb(&gSession, onVideo, NULL);
-	double first = 0, begin = CACurrentMediaTime();
-	BOOL met = NO;
+	double first = 0, met = 0; // when the picture was there, and when the PS5 let us in
 	if (chiaki_session_start(&gSession) == CHIAKI_ERR_SUCCESS) {
 		atomic_store(&gLive, true);
 		[self.pad beginSession];
@@ -296,8 +338,8 @@ NSString *refusal(uint32_t r, NSString *name) {
 		while (dispatch_semaphore_wait(gQuit, dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC))) {
 			double now = CACurrentMediaTime(), lv = self.player.lastVideo;
 			if (!met && atomic_load(&gConnected)) {
-				met = YES;
-				[self met:f with:k[@"uid"]];
+				met = now;
+				if (way == WAY_LOCAL) [self met:f with:k[@"uid"]];
 				[self.router watch:@(f.ip)];
 				uint64_t us = gSession.rtt_us;
 				double rtt = us == 1000 ? 0 : us / 1e6; // exactly 1000 is what the library puts there when it could not measure
@@ -316,6 +358,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 			if (restAt && now - restAt < 6) continue;
 			if (lv && !first && !restAt) {
 				first = now;
+				_calls = 0;
 				[self say:nil];
 				dispatch_async(dispatch_get_main_queue(), ^{
 					if (![self tellQuiet]) [self showTip];
@@ -323,12 +366,16 @@ NSString *refusal(uint32_t r, NSString *name) {
 					saveAccounts(self.accounts);
 				});
 			}
-			BOOL stalled = atomic_load(&gConnected) && now - (lv ?: begin) > (lv ? 5 : 15);
-			if ((stalled || !atomic_load(&gWant) || atomic_load(&gReopen)) && !asked) {
+			BOOL lost = pictureLost(met, lv, now);
+			if ((lost || !atomic_load(&gWant) || atomic_load(&gReopen)) && !asked) {
 				asked = YES;
-				if (stalled) {
+				if (lost) {
 					LogLine(@"no picture, reconnecting");
 					if (lv) dispatch_async(dispatch_get_main_queue(), ^{ [self noteLost:YES late:NO need:0 by:(Blame){0}]; });
+				}
+				if (hole && !atomic_load(&gConnected)) { // or stopping waits until the library is done with looking for a way
+					webStop();
+					chiaki_holepunch_main_thread_cancel(hole, false);
 				}
 				chiaki_session_stop(&gSession);
 			}
@@ -340,6 +387,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 	}
 	closeVoice();
 	chiaki_session_fini(&gSession);
+	free(hole);
 	chiaki_opus_decoder_fini(&gOpus);
 	double shown = first ? CACurrentMediaTime() - first : 0;
 	atomic_store(&gConnected, false);
@@ -351,6 +399,7 @@ NSString *refusal(uint32_t r, NSString *name) {
 		_typeBad = 0;
 	else if (ci.enable_keyboard && gReason >= CHIAKI_QUIT_REASON_CTRL_UNKNOWN && !atomic_load(&gAppReason) && ++_typeBad == 2)
 		LogLine(@"no picture twice, connecting without the PS5's keyboard"); // better no typing than no picture
+	if (way == WAY_PSN && !first && atomic_load(&gWant) && !atomic_load(&gAppReason)) [self noPicture];
 	if (atomic_load(&gWant)) {
 		if (atomic_load(&gAppReason) && atomic_load(&gAppReason) != CHIAKI_RP_APPLICATION_REASON_IN_USE)
 			[self say:@"The PS5 refused, trying again…"];
@@ -359,6 +408,8 @@ NSString *refusal(uint32_t r, NSString *name) {
 			                      : @"The PS5 is busy: still closing the last connection, or another device is connected. Trying again…"];
 		else if (gReason == CHIAKI_QUIT_REASON_SESSION_REQUEST_CONNECTION_REFUSED)
 			[self say:@"The PS5 won't let us in. Check that Remote Play is turned on."];
+		else if (way == WAY_ADDRESS && !met && gReason == CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN)
+			[self sayNoHome];
 		else
 			[self say:@"Connection lost, reconnecting…"];
 	}

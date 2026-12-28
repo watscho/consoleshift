@@ -1,7 +1,7 @@
 # ConsoleShift: instructions for AI agents
 
-Native macOS app (Objective-C, AppKit) that shows a PS5 in a window and sends input back, over the home network only. The Remote Play protocol
-comes from the bundled C library chiaki-ng. No Xcode project, no package manager, no server.
+Native macOS app (Objective-C, AppKit) that shows a PS5 in a window and sends input back, over the home network or, if the user chooses Online, over
+the internet. The Remote Play protocol comes from the bundled C library chiaki-ng. No Xcode project, no package manager, no server of our own.
 
 ## Commands
 
@@ -12,6 +12,7 @@ comes from the bundled C library chiaki-ng. No Xcode project, no package manager
 | Build and open | `make run` |
 | All tests, about two minutes, no PS5 | `make test` |
 | One test | `make test ONLY=recording` (names in `tests/run.sh`) |
+| The same without windows in the way of whoever uses the Mac | `CONSOLESHIFT_QUIET=1 make test` |
 | Measure how smooth the picture is, 70 s | `make test ONLY=pace`, not a part of `make test` |
 | Check a real DualSense, on a USB cable or on Bluetooth, 20 s, no PS5 | `make test ONLY=dualsense`, not a part of `make test` |
 | Format `src/` | `make format` |
@@ -29,6 +30,13 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Launch, main window, quitting | `src/App/App.m` |
 | Connecting, reconnecting, library callbacks, refusal texts | `src/App/App+Session.m` |
 | Account list screen | `src/App/App+Home.m` |
+| Local or Online next to an account, the address of the home, both ways over the internet | `src/App/App+Online.m` |
+| Whether a VPN is on, and what the app says then | `vpnOn` in `src/Console/Router.m`, `kVpn` in `src/App/App+Online.m` |
+| PSN: signing in, the user's consoles, the way to the PS5 | `src/Online/PSN.m` |
+| The window with Sony's sign-in page | `src/Online/SignIn.m` |
+| What chiaki-ng's internet part gets in place of curl, json-c, libevent and miniupnpc | `src/Online/Web.m`, `Json.m`, `Wait.m`, `include/` |
+| The made-up PSN and PS5 of the tests | `src/Online/Fake.m` |
+| What of the library's words may go into the log | `forLog` in `src/Support/Log.m` |
 | Add Account window, ID lookup, linking | `src/App/App+Pairing.m` |
 | Status, turning on, rest mode | `src/App/App+Power.m`, `src/Console/Discovery.m` |
 | Rest mode on quitting or closing the window | `endPlay:` and `restAndQuit` in `src/App/App+Power.m`, `applicationShouldTerminate:` in `src/App/App.m` |
@@ -44,7 +52,6 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Screenshots, recording, the last moment | `src/App/App+Capture.m`, `src/Video/Recorder.m`, the ring in `src/Video/Player.m` |
 | Sharing and the lighter copy | `src/App/App+Share.m`, `src/Video/Lighter.m` |
 | Smoothness, timing, decoding, sound | `src/Video/Player.m` |
-| Fill the Screen, full screen without bars | `cutOff` and `syncPixels` in `src/App/App.m`, `toggleFill:` in `src/App/App+Menu.m` |
 | Sharper picture | `src/Video/Sharper.m`, the part `Sharper picture` in `src/Video/Player.m` |
 | Resolution, frame rate, bitrate | `src/Console/Quality.m` |
 | Speed, Balanced, Quality, Custom | `src/App/App+Presets.m` |
@@ -66,8 +73,10 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Which speakers and which microphone | `src/Support/Devices.m`, `src/App/App+Devices.m`, `playOn:` in `src/Video/Player.m` |
 | Ready-made keys for games | `src/Input/Games.m` |
 | Key editor | `src/Input/KeysEditor.m` |
+| Back to the first keys: one layout, or all games and settings | `reset:` and `resetAll` in `src/Input/Keys.m`. A new setting outside the profiles goes into the list there |
 | Files with keys (`.consoleshiftkeys`, earlier `.l3r3keys`) | the part `Files` in `src/Input/Keys.m`, the type in `resources/Info.plist` |
 | Stored accounts | `src/Console/Accounts.m` |
+| About window, version and build time, also in the corner of the account list and at the top of the log | `about:` in `src/App/App+Menu.m`, `thisBuild` in `src/Support/Log.m`, the time comes from `scripts/bundle.sh` |
 | Tests | `src/App/App+SelfTest.m`, `tests/run.sh` |
 
 `App` is a single object split into categories. Shared variables and the methods of every category are declared in `src/App/AppInternal.h`. A new
@@ -76,16 +85,19 @@ source file under `src/` is picked up by the Makefile by itself. Read `docs/arch
 
 ## Rules that must not break
 
-1. **Secrets.** Never log, print, commit or send `regist_key`, `rp_key`, account IDs or tokens. The library's debug log level stays off because it
-   prints keys, and `chiakiLog` leaves out what it prints byte by byte. Keys live only in `accounts.plist`, permissions 0600.
+1. **Secrets.** Never log, print, commit or send `regist_key`, `rp_key`, account IDs or tokens, those of PSN too. The library's debug log level stays
+   off because it prints keys, `chiakiLog` leaves out what it prints byte by byte, and `forLog` hides keys, ids and addresses on the internet. Keys
+   live only in `accounts.plist`, permissions 0600.
 2. **Never read, change or copy the user's real accounts and settings**, `~/Library/Application Support/local.ps5-view` and the settings domain
    `local.ps5-view`. Tests go through `tests/isolated.sh`. `CFFIXED_USER_HOME` alone is not enough: it moves files but not settings, which follow
    the bundle id.
 3. **Never contact a real PS5 without the user's permission for that run.** It can turn the console on or off, or interrupt a game. This means
-   pressing Connect, `--consoletest`, `--find` and `wakePS5`. `make test` never does it.
+   pressing Connect, `--consoletest`, `--find` and `wakePS5`. A call through PSN turns it on too. `make test` never does it, and never asks Sony.
 4. **Keep the bundle id `local.ps5-view`.** It comes from the first name of the app. Changing it loses the accounts and settings of every user.
-5. **Home network only.** No PSN sign-in, no telemetry, no update checks. The only internet request is the ID lookup the user starts. Never try to get
-   around a site's bot check.
+5. **The internet only when the user wants it.** At home everything works without signing in to anything. Online is a choice next to each account, and
+   then the app talks only to Sony and to the public servers that help to find the direct way, see `stunServers` in `Web.m`. The only other request
+   is the ID lookup the user starts. No telemetry, no update checks. Only the user types their password, on Sony's own page, and the app does not
+   read it. Never try to get around a site's bot check.
 6. **`third_party/` stays as upstream made it.** If a change is unavoidable: smallest possible, dated comment in the code, patch in
    `third_party/patches/`, entry in `THIRD_PARTY.md`, and the file in `EXPECTED` of `scripts/verify-third-party.py`.
 7. **New third-party code, art or services** go into `THIRD_PARTY.md` with origin, version and licence. The licence must be compatible with AGPL-3.0.
@@ -98,6 +110,9 @@ source file under `src/` is picked up by the Makefile by itself. Read `docs/arch
 
 Checked on a real PS5, see `docs/architecture.md`: 4K and 1440p (the session ends), 80, 100 and 120 fps (it sends 30), a higher bitrate limit (it
 decides itself).
+
+A picture that fills a screen of 16:10: 0.18.0 and 0.19.0 could do it (`Fill the Screen`). It cut off the health bars and texts at the edges of a game,
+so it was taken out. Stretching was not wanted either.
 
 ## Things that surprise
 
@@ -154,13 +169,35 @@ decides itself).
 - `+[NSEvent eventWithCGEvent:]` keeps the event it was given: changing that one later changes both. Tests copy it first.
 - Timers do not fire while a block runs on the main queue. Long self-tests run on their own thread or from an `NSTimer`.
 
+- chiaki-ng's `holepunch.c` is compiled against the headers in `src/Online/include`. The library calls curl and json-c, `Web.m` and `Json.m`
+  answer with Apple's code. `Web.m` lets nothing through that is not a server of Sony.
+- Security software on a Mac can drop a first packet that comes from outside and then cuts that way off for good: sending there fails with "Broken
+  pipe". So the Mac always writes to the PS5 first, see `knock` in `holepunch.c`. The answers to a question for the whole network get lost there too,
+  the ones to a question for a known address do not. Seen with a real PS5.
+- A VPN that gives every address a new port outside lets a direct way through only by luck, and it carries less in one packet, 1400 bytes on the one
+  that was looked at.
+- The message that turns the PS5's keyboard on (0x0d) is through PSN also the one that asks for the picture. The library sends it at the start if
+  `enable_keyboard` is set, while it still measures the way. Then the measuring gets no answer, and the PS5 ends the stream with "Server shutting
+  down". So the keyboard stays off there, see `oneSession:`. Seen on a real PS5.
+- Through PSN the PS5 is never asked how it is, because a call turns it on. So `_state` stays 0 there, and after the PS5 has gone to rest nothing
+  connects again by itself.
+- The wait for the first frame counts from when the PS5 lets us in, see `pictureLost`. Through PSN the way there alone takes half a minute. 10 seconds
+  of it the library waits for a session id that comes only once the second way is there, see `SESSION_EXPECT_CTRL_START_MS`.
+- With PSN the library makes keys for one session. The saved ones stay as they are, and `host` never gets an address from outside.
+- After some failures `chiaki_holepunch_session_fini` waits forever for a lock it holds itself. So `psnReach` works on a thread of its own and may leave
+  it behind.
+- Stopping while the PS5 checks who we are takes up to 3 seconds: `rudp.c` does not look whether it should go on.
+- The app in `/Applications` and the one in `build/` have the same settings and the same log. The first line of the log says which build wrote it.
+- In the test app `gWebTo` leads everything for Sony to `Fake`, and `SignIn` opens neither Sony's page nor a browser.
+
 ## Style
 
 - Objective-C with ARC and plain C, tabs, up to 140 columns: `make format`. No new dependencies without a strong reason.
 - Match the code around: short functions, short local names, one comment line that says why and not what.
 - Interface texts, code, comments and documents are in English. Interface texts are short and calm: say what happened and what to do. Menu commands
   and buttons use title case, sentences do not.
-- User documents are for people who do not program. Do not promise what was not tested.
+- User documents are for people who do not program. Do not promise what was not tested. The README is for somebody who only wants to download the app and
+  play: short, no commands. Building belongs in `CONTRIBUTING.md`, how it works in `docs/architecture.md`, all of privacy in `docs/privacy.md`.
 
 ## Before you say it is done
 

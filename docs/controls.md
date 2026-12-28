@@ -5,7 +5,6 @@
 | Keys | What they do |
 |---|---|
 | ⌘F | Full screen |
-| ⇧⌘F | Fill the screen: no black bars in full screen, and back |
 | ⌘P | Mini window on top of other apps, and back |
 | ⌘E | Sharper picture |
 | ⌘I | Connection numbers in the corner of the picture |
@@ -217,6 +216,10 @@ Open **Keyboard → Keyboard and Mouse Settings…** (⌘,), or press **Set Keys
 
 Press any key to see what it does: its button lights up. **Reset This Layout** brings back the ready-made keys.
 
+**Reset Everything…** puts all games and all settings for the keyboard, mouse and trackpad back to how they were on the first start. The key for
+talking goes too, and so do your own profiles. It asks first, because this cannot be undone. To keep a profile, choose **Save to File…** under **…**
+before. The game you chose stays chosen, and accounts, quality, delay and sound do not change.
+
 **Press once to hold**, next to the keys of a button, saves your fingers: one press holds the button, the next one lets it go. With it on L2 you
 click once to aim and once more to stop, which helps most on a trackpad. Such buttons have a blue frame. When the mouse leaves the game or the
 layout changes, all of them are let go.
@@ -302,7 +305,7 @@ For the PS5 this is an ordinary controller, so the camera turns no faster than w
 ## Typing on the PS5
 
 When the PS5 asks for text, for example in its search, a field appears over the picture. Type or paste the text there, in any language: it shows up
-on the PS5 at once. While the field is open, the PS5 hides its own keyboard.
+on the PS5 at once. While the field is open, the PS5 hides its own keyboard. With **Online: PSN** this does not work yet: there the PS5 shows its own.
 
 - **Done** or Return finishes.
 - **Use Controller** or Esc gives you the PS5's keyboard with the text typed so far. This is also the way to cancel: press ○ after that.
@@ -342,7 +345,7 @@ open between two presses, with the orange dot of macOS, but only silence goes ou
 
 - Your voice goes on for 0.2 seconds after you let the key go, so the end of a word is not cut off.
 - With **Press once to hold** one press turns your voice on and the next one off.
-- The key is the same in all games, unless it does something else there. **Reset This Layout** leaves it alone, and **Leave Empty** takes it away.
+- The key is the same in all games, unless it does something else there. **Reset This Layout** leaves it alone, **Leave Empty** takes it away.
 - Files with keys never hold it, so a file from a friend cannot open your microphone.
 - With the microphone on by ⌘T you are heard all the time, and the key changes nothing.
 

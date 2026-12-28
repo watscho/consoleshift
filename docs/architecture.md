@@ -2,6 +2,19 @@
 
 One native macOS app in Objective-C, without an Xcode project. A C library, chiaki-ng, talks to the PS5. Everything around it is in `src/`.
 
+```mermaid
+flowchart LR
+    PS5["PS5"] <-- "home network or internet" --> Lib["chiaki-ng protocol library"]
+    Lib --> Player["Player: chosen delay, Apple's hardware decoder"]
+    Player --> Window["Mac window"]
+    Player --> Files["Screenshots and recordings"]
+    Input["Controller, keyboard, mouse"] --> Lib
+```
+
+The PS5 has a built-in feature, Remote Play, that streams the game to another device. ConsoleShift speaks the same protocol with the help of the
+open-source library [chiaki-ng](https://github.com/streetpea/chiaki-ng). The picture is decoded by the Mac's video chip, and recordings are
+saved exactly as they arrived, so the app needs little processor time.
+
 ## Folders
 
 | Path | What is there |
@@ -9,9 +22,10 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
 | `src/main.m` | Entry point: the log, the library, `--find` |
 | `src/App/` | The window, menus and the course of a session. One `App` object split into categories, one file per topic |
 | `src/Console/` | Finding and waking the PS5, stored accounts, quality settings, the way to the router |
+| `src/Online/` | `PSN` (signing in, the user's consoles, the way to the PS5), `SignIn` (the window with Sony's page), `Web`, `Json` and `Wait` (what chiaki-ng's internet part needs, made with Apple's code), `Fake` (a made-up PSN and PS5 for the tests) |
 | `src/Video/` | `Player` shows the stream with a delay, `Sharper` enlarges it, `Recorder` writes it to files |
 | `src/Input/` | `Mic` (the microphone), `Gamepad`, `Cable` (a DualSense on a USB cable), `Air` (one on Bluetooth), `Feel` (its vibration waits there for its moment), `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it), `Shortcuts` (switches off those of macOS during a game) |
-| `src/Support/` | The log, `Devices` (speakers and microphones of the Mac) and stand-ins for the internet part of chiaki-ng |
+| `src/Support/` | The log and `Devices` (speakers and microphones of the Mac) |
 | `resources/` | Info.plist, the icon, licences of OpenSSL and Opus |
 | `scripts/` | Everything `make` calls, and the drawings |
 | `tests/` | Self-test runner and small synthetic clips |
@@ -33,10 +47,7 @@ One native macOS app in Objective-C, without an Xcode project. A C library, chia
    With **Auto** the app moves the delay itself, see `autoDelay` in `Timing.m`. Every 5 seconds the player says which delay would have shown 99 of
    100 frames in time, and the third worst of the last eight answers counts, so two pauses in 40 seconds change nothing. On made-up networks 95 of
    100 was not enough: Auto went down to 0.05 with up to 1% of frames late on good Wi-Fi, against 0.2% or less with 99.
-6. **Screen.** `AVSampleBufferDisplayLayer` decodes on the Mac's video chip, HDR included. **Fill the Screen** only changes how this layer fits the
-   picture in, so it works on a still picture too. The sharper picture is then enlarged with what is cut off, on a MacBook that is about 25% more
-   pixels. `syncPixels` in `App.m` decides by the shape of the place: up to 16% may be lost (`CUT`), which is enough for 16:10 and 3:2. In a window and
-   in the mini window the shape is that of the picture, so nothing is cut there.
+6. **Screen.** `AVSampleBufferDisplayLayer` decodes on the Mac's video chip, HDR included.
 7. **Sharper picture**, when it is on. `Sharper` decodes the frame itself, enlarges the brightness with a Lanczos filter, sharpens the edges with Metal
    and hands the finished frame to the same layer. The layer cannot change from compressed to finished frames in the middle, so the switch
    happens at a keyframe. A finished frame is large, so frames wait compressed and are drawn 0.15 seconds before their time. If it cannot work,
@@ -87,7 +98,8 @@ seconds, or nobody could leave with ⌘Tab.
 **Typing.** When a game or the system opens the on-screen keyboard, the PS5 tells the session, and `App+Typing.m` shows a text field. Every change
 goes out as the whole text. The PS5 answers with the text it has now, and answers to older changes are skipped. Return accepts the text, Esc
 leaves it to the PS5's own keyboard. The console has to be told at the start of a session that we
-want this. If two connections in a row end without a picture, the next one goes without it.
+want this. If two connections in a row end without a picture, the next one goes without it. Through PSN it is never told: there the library's
+message for it also asks for the picture, too early, and none comes.
 
 **Voice.** `Mic` opens the audio unit macOS has for calls, which removes noise and echo, and gives out pieces of 10 ms. `App+Mic.m` passes them to the
 library, which packs each one into 40 bytes with Opus and sends it together with the two before it, so that a lost packet does no harm. The PS5 is
@@ -148,6 +160,47 @@ explained and ends the loop.
 asks every 30 seconds, and up to 5 minutes apart when no PS5 answers. The search through all neighbouring addresses runs only while somebody
 looks, so a Mac that is carried to another network does not search there by itself.
 
+## Over the internet
+
+`-[App oneSession:]` gets the PS5 in one of three ways: `search:` on the home network, `ask:` at the address of the home, `call:` through PSN. From there
+on the session is the same. Which way it is stands in the account as `way`, nothing means Local.
+
+**At the address of the home** `askPS5` sends one question to UDP port 9302 of that address and to nobody else. Silence says little, because the router may
+pass on only what playing needs, so the session is tried anyway. The PS5 needs 9295 (TCP) for the session, 9296 and 9297 (UDP) for picture and input,
+9302 (UDP) for its status and for waking. The library's first request goes out as plain text with the account's `regist_key` in it, which is enough to
+wake the PS5 but not to get in. That is why the guide recommends PSN.
+
+**Through PSN,** see `PSN.m` and the library's `holepunch.c`:
+
+1. **Key.** The sign-in gives a key for about an hour and another one that renews it. `token:end:` renews early and saves the new pair at once, because
+   the old one may be of no use after that. A key that is refused is renewed once more before anything else is tried.
+2. **Console.** `psnConsoles` asks for the consoles of the account that have Remote Play on. The chosen one is kept as `duid`.
+3. **Way.** `psnReach` opens a line to Sony's push server, makes a session there and calls the console. The console joins, also out of rest mode. Both
+   sides then tell each other their addresses through Sony, and send packets to all of them until one gets through. If the PS5 has not joined after
+   30 seconds, or no packet got through after 10, the library gives up, and the app calls again, five times in a row at most (`CALLS`). The Mac
+   writes to every address of the PS5 before the PS5 hears of the Mac's, see `knock`: some security software lets nobody in, and if the first packet
+   on a way is the PS5's, it cuts that way off for good.
+4. **Session.** Over this way the PS5 makes a fresh pair of keys, only for this session. Then a second way is looked for, for picture and input. All
+   of it takes about half a minute. For 10 seconds of that the library waits for a session id, which the PS5 sends only once the second way is there.
+
+A call turns the PS5 on. So its status is not asked for in the account list, and when the PS5 goes to rest or is turned off while somebody watches, the
+app goes back to the list instead of connecting again.
+
+The library was written for curl, json-c, libevent and miniupnpc. They would have to be built and shipped with the app, so `Web.m`, `Json.m` and `Wait.m`
+offer the few calls it makes and do the work with `NSURLSession`, `NSJSONSerialization` and `poll`. A WebSocket of macOS has no file descriptor to wait
+for, so `Web` writes a byte into a pipe for every message. `psnReach` works on a thread that can be left alone: the library waits up to half a
+minute at a time, and after some failures forever.
+
+**Tested** with `Fake`: a small HTTP and WebSocket server, a STUN server and the PS5's end of the way, all on 127.0.0.1. It checks what it is asked and
+answers as Sony's servers do according to the library. The tests `psn`, `psn-asleep`, `online` and `online-psn` cover signing in, renewing, several consoles, no
+connection, a PS5 that does not come, one that no packet reaches, one that says nothing after that, and who writes first. On 27 and 28 December 2026 it
+was tried with a real account and PS5, from the network at home with a VPN on. Signing in, the call and the session worked. The way was found only
+sometimes, because the Mac's security software cut the one at home off. With `knock` both ways went over the network at home at the first try. No
+picture came as long as the app asked for the PS5's keyboard, see **Typing** above. Without that the PS5 opened the stream, with packets of 1454 bytes.
+Then the app itself often ended it after 0.1 s: it had waited 15 seconds for a picture, but counted them from before the second way, see `pictureLost`.
+Since that was put right the picture comes, also when it takes 17 seconds: 1080p HDR at 60 fps, with the frames going over the network at home. **Not
+tested yet:** the picture from another network, and networks that give every connection a new port.
+
 ## Threads
 
 | Queue or thread | What runs there |
@@ -161,6 +214,7 @@ looks, so a Mac that is carried to another network does not search there by itse
 | Thread of the controller's sound device | `play` in `Cable.m`. It takes the vibration from `Feel`: no locks, no memory, no Objective-C |
 | `pad.air` | Messages to a DualSense on Bluetooth, see `Air.m`. One can take several milliseconds |
 | `status` | The PS5 status on the account screen |
+| `psn` | Looking for a way to the PS5 through PSN, a new thread for every call, see `Reach` in `PSN.m` |
 | `mic` | Opening the microphone, packing and sending the voice. The audio thread of macOS only copies samples into a ring |
 
 `gSession` exists only while `gLive` is true. State shared between threads is `atomic`.
@@ -169,7 +223,7 @@ looks, so a Mac that is carried to another network does not search there by itse
 
 | What | Where |
 |---|---|
-| Accounts and keys | `~/Library/Application Support/local.ps5-view/accounts.plist`, permissions 0600 |
+| Accounts and keys, also the ones of PSN | `~/Library/Application Support/local.ps5-view/accounts.plist`, permissions 0600 |
 | Settings | `defaults read local.ps5-view` |
 | Captures | `~/Movies/ConsoleShift` |
 | Log | `$TMPDIR/consoleshift.log` and two older ones |

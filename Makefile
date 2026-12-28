@@ -8,22 +8,21 @@ OPUS     := $(BREW)/opt/opus
 CC       := clang
 MACOS    := 26.0
 
-# ---- Protocol library: chiaki-ng without its internet part, so it works on the home network only
+# ---- Protocol library: chiaki-ng. What its internet part, holepunch.c, takes from other libraries comes from src/Online
 CHIAKI   := third_party/chiaki-ng/lib
 LIBSKIP  := ffmpegdecoder pidecoder aia aia_openssl
 LIBSRC   := $(filter-out $(LIBSKIP:%=$(CHIAKI)/src/%.c),$(wildcard $(CHIAKI)/src/*.c)) \
-            $(CHIAKI)/src/remote/rudp.c $(CHIAKI)/src/remote/rudpsendbuffer.c \
+            $(CHIAKI)/src/remote/holepunch.c $(CHIAKI)/src/remote/rudp.c $(CHIAKI)/src/remote/rudpsendbuffer.c \
             third_party/generated/takion.pb.c $(wildcard third_party/nanopb/*.c) \
-            $(wildcard third_party/jerasure/src/*.c) $(wildcard third_party/gf-complete/src/*.c) \
-            src/Support/NoInternet.c
+            $(wildcard third_party/jerasure/src/*.c) $(wildcard third_party/gf-complete/src/*.c)
 APPSRC   := $(wildcard src/*.m src/*/*.m)
 
 BASE     := -O2 -arch arm64 -mmacosx-version-min=$(MACOS) -Wno-deprecated-declarations -MMD -MP
 LIBFLAGS := $(BASE) -DPB_C99_STATIC_ASSERT -Ithird_party/generated -I$(CHIAKI)/include -I$(CHIAKI)/src \
             -Ithird_party/nanopb -Ithird_party/jerasure/include -Ithird_party/gf-complete/include \
-            -I$(OPENSSL)/include -I$(OPUS)/include
+            -I$(OPENSSL)/include -I$(OPUS)/include -Isrc/Online/include
 APPFLAGS := $(BASE) -fobjc-arc -Wall -Wno-unused-variable -Isrc/App -Isrc/Video -Isrc/Console -Isrc/Input \
-            -Isrc/Support -Ithird_party/generated -I$(CHIAKI)/include -Ithird_party/nanopb
+            -Isrc/Support -Isrc/Online -Isrc/Online/include -Ithird_party/generated -I$(CHIAKI)/include -I$(CHIAKI)/src -Ithird_party/nanopb
 STATIC   := $(OPENSSL)/lib/libcrypto.a $(OPUS)/lib/libopus.a
 FRAMEWORKS := AppKit CoreGraphics AVFoundation AudioToolbox CoreMedia CoreImage CoreVideo QuartzCore CoreAudio IOKit CoreServices WebKit GameController CoreHaptics Metal UniformTypeIdentifiers VideoToolbox
 
@@ -39,6 +38,7 @@ all: $(BUNDLE) ## Build build/ConsoleShift.app
 	@echo "Ready: $(BUNDLE)"
 
 run: $(BUNDLE) ## Build and open the app
+	@! pgrep -qf "^$(CURDIR)/$(BUNDLE)/" || { echo "The old $(APP) is still open. Quit it with ⌘Q and run this again"; exit 1; }
 	open "$(BUNDLE)"
 
 install: $(BUNDLE) ## Build and copy the app to /Applications

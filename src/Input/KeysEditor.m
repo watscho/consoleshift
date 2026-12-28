@@ -545,8 +545,10 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	for (int c = 0; c < 7; c += 3) [g columnAtIndex:c].trailingPadding = 14;
 	NSView *gap = [NSView new];
 	[gap setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+	NSButton *all = [NSButton buttonWithTitle:@"Reset Everything…" target:self action:@selector(resetAll:)];
+	all.toolTip = @"The keys of all games and all settings for the keyboard, mouse and trackpad, as on the first start";
 	NSStackView *m = [NSStackView stackViewWithViews:@[
-		_mac, gap, [NSButton buttonWithTitle:@"Reset This Layout" target:self action:@selector(reset:)],
+		_mac, gap, all, [NSButton buttonWithTitle:@"Reset This Layout" target:self action:@selector(reset:)],
 		[NSButton buttonWithTitle:@"Done" target:self action:@selector(done:)]
 	]];
 	m.spacing = 8;
@@ -897,6 +899,31 @@ void fillProfiles(NSMenu *m, Keys *k, id target, SEL pick, BOOL shortcuts) {
 	[_k reset:(int)_seg.selectedSegment];
 	[self rest];
 	_note.stringValue = [NSString stringWithFormat:@"%@ is back to the ready-made keys", _k.title];
+}
+- (void)resetAll:(id)x {
+	int own = 0;
+	NSString *name = nil;
+	for (NSString *p in _k.profiles)
+		if ([_k isOwn:p]) own++, name = [_k nameOf:p];
+	NSString *lost = own == 1
+	                     ? [NSString stringWithFormat:@"Your own profile “%@” will be deleted. To keep it, save it to a file first. ", name]
+	                 : own > 1
+	                     ? [NSString stringWithFormat:@"Your %d own profiles will be deleted. To keep one, save it to a file first. ", own]
+	                     : @"";
+	NSAlert *a = [NSAlert new];
+	a.messageText = @"Reset the keys and settings of all games?";
+	a.informativeText = [NSString
+	    stringWithFormat:@"All games get their ready-made keys back, and all settings for the keyboard, mouse and trackpad "
+	                     @"start over. %@This can't be undone.",
+	                     lost];
+	[a addButtonWithTitle:@"Reset Everything"].hasDestructiveAction = YES;
+	[a addButtonWithTitle:@"Cancel"];
+	[a beginSheetModalForWindow:_w
+	          completionHandler:^(NSModalResponse r) {
+		          if (r != NSAlertFirstButtonReturn) return;
+		          [self->_k resetAll];
+		          self->_note.stringValue = @"All games have their ready-made keys and settings again";
+	          }];
 }
 - (void)done:(id)x {
 	[_w orderOut:nil];

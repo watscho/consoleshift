@@ -22,19 +22,8 @@ App *gApp;
 	return l;
 }
 
-// The part of a 16:9 picture that is lost when it fills a place of this size, 0 to 1. The same on both sides, so half of it on each
-double cutOff(CGSize z) {
-	if (z.width <= 0 || z.height <= 0) return 1;
-	double a = z.width / z.height;
-	return a > SHAPE ? 1 - SHAPE / a : 1 - a / SHAPE;
-}
-
-- (void)syncPixels { // how big the picture is on screen, for the sharper picture, and whether it fills its place
-	NSView *v = self.picture;
+- (void)syncPixels:(NSView *)v { // how big the picture is on screen, for the sharper picture
 	CGSize z = [v convertRectToBacking:v.bounds].size;
-	BOOL fill = [NSUserDefaults.standardUserDefaults boolForKey:@"fill"] && cutOff(z) <= CUT;
-	if (fill) z = CGSizeMake(MAX(z.width, z.height * SHAPE), MAX(z.height, z.width / SHAPE));
-	if (fill != self.player.fill) self.player.fill = fill;
 	if (!CGSizeEqualToSize(z, self.player.pixels)) self.player.pixels = z;
 }
 
@@ -60,14 +49,13 @@ double cutOff(CGSize z) {
 	vv.layer = self.player.layer;
 	vv.wantsLayer = YES;
 	[c addSubview:vv];
-	self.picture = vv;
 	vv.postsFrameChangedNotifications = YES;
 	__weak App *me = self;
 	for (NSNotificationName n in @[ NSViewFrameDidChangeNotification, NSWindowDidChangeBackingPropertiesNotification ])
 		[NSNotificationCenter.defaultCenter addObserverForName:n
 		                                                object:n == NSViewFrameDidChangeNotification ? vv : nil
 		                                                 queue:nil
-		                                            usingBlock:^(NSNotification *x) { [me syncPixels]; }];
+		                                            usingBlock:^(NSNotification *x) { [me syncPixels:vv]; }];
 	self.status = [self label:@"" size:18];
 	self.status.textColor = NSColor.whiteColor;
 	self.status.alignment = NSTextAlignmentCenter;
@@ -99,7 +87,7 @@ double cutOff(CGSize z) {
 	[self syncPad];
 	[win center];
 	self.win = win;
-	[self syncPixels];
+	[self syncPixels:vv];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
@@ -265,8 +253,8 @@ double cutOff(CGSize z) {
 	atomic_store(&gStopping, true);
 	atomic_store(&gWant, false);
 	[self say:@"Disconnecting…"];
-	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (self.recording ? 18 : 4) * NSEC_PER_SEC), dispatch_get_global_queue(0, 0),
-	               ^{ _exit(0); }); // the recording gets time to finish
+	int most = self.recording ? 18 : _far ? 8 : 4; // the recording gets time to finish, and PSN has to hear that we leave
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, most * NSEC_PER_SEC), dispatch_get_global_queue(0, 0), ^{ _exit(0); });
 	return NSTerminateLater;
 }
 

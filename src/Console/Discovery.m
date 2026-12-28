@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <netdb.h>
 #include <poll.h>
 
 // Home networks of this Mac: Wi-Fi and cable with a private address. The VPN and everything else are left alone.
@@ -51,15 +52,7 @@ int weighAnswer(const char *text, const char *from, const char *known, const cha
 	return sure || there || !known || !known[0] ? 2 : 1;
 }
 
-// The known address and a broadcast. Not every PS5 answers broadcasts, so with `sweep` neighbouring addresses are asked once too.
-BOOL findPS5(const char *known, const char *mine, BOOL sweep, Found *out) {
-	Net net[4];
-	int nets = homeNets(net, 4);
-	if (known && !strncmp(known, "127.", 4)) nets = 0; // test against a fake console: do not touch the real network
-	if (!nets && !(known && known[0])) {
-		LogLine(@"the Mac is not on a home network");
-		return NO;
-	}
+static BOOL look(const char *known, const char *mine, BOOL sweep, const Net *net, int nets, Found *out) {
 	// The broadcast uses its own socket: security software on the Mac may close it together with the socket
 	int s = socket(AF_INET, SOCK_DGRAM, 0), b = socket(AF_INET, SOCK_DGRAM, 0);
 	if (s < 0 || b < 0) {
@@ -110,6 +103,28 @@ BOOL findPS5(const char *known, const char *mine, BOOL sweep, Found *out) {
 	}
 	close(b);
 	close(s);
+	return ok;
+}
+
+// The known address and a broadcast. Not every PS5 answers broadcasts, so with `sweep` neighbouring addresses are asked once too.
+BOOL findPS5(const char *known, const char *mine, BOOL sweep, Found *out) {
+	Net net[4];
+	int nets = homeNets(net, 4);
+	if (known && !strncmp(known, "127.", 4)) nets = 0; // test against a fake console: do not touch the real network
+	if (!nets && !(known && known[0])) {
+		LogLine(@"the Mac is not on a home network");
+		return NO;
+	}
+	return look(known, mine, sweep, net, nets, out);
+}
+
+BOOL askPS5(const char *ip, const char *mine, Found *out) { return ip[0] && look(ip, mine, NO, NULL, 0, out); }
+
+BOOL lookUp(const char *name, char ip[16]) {
+	struct addrinfo want = {.ai_family = AF_INET, .ai_socktype = SOCK_DGRAM}, *all = NULL;
+	if (!name || getaddrinfo(name, NULL, &want, &all) || !all) return NO;
+	BOOL ok = inet_ntop(AF_INET, &((struct sockaddr_in *)all->ai_addr)->sin_addr, ip, 16) != NULL;
+	freeaddrinfo(all);
 	return ok;
 }
 
