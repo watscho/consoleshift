@@ -773,6 +773,9 @@ static double clockNext(Clock *c, double arr, double step) {
 - (CALayer *)front {
 	return _screen.layer;
 }
+- (CALayer *)newFront {
+	return [_screen renew];
+}
 
 - (void)setUltra:(BOOL)on {
 	if (on) [_screen prepare];

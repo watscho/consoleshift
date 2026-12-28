@@ -53,6 +53,7 @@ App *gApp;
 	front.autoresizingMask = vv.autoresizingMask;
 	front.layer = self.player.front;
 	front.wantsLayer = YES;
+	self.front = front;
 	[c addSubview:front];
 	vv.postsFrameChangedNotifications = YES;
 	__weak App *me = self;

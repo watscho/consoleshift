@@ -145,6 +145,9 @@ so it was taken out. Stretching was not wanted either.
 - macOS draws no frames in a covered window, so tests that count frames keep theirs on top. With the screen locked or off they fail.
 - On the virtual Macs of GitHub frames and timers come unevenly, and macOS never says when a picture was on the screen. So there a failure of the tests
   in `TIMED` of `tests/run.sh` is printed as `late` and does not count: the code before 0.21.0 failed most of them there too. They count on a real Mac.
+- Once a `CAMetalLayer` comes back to a window it was in before, macOS shows its pictures but `presentedTime` stays 0. Putting the view in again, another
+  size or hiding it does not help, a new layer does. So `leaveMini:` asks for one, see `renew` in `Screen.m`. For an invisible window it is always 0, so
+  `ultra` checks this only without `CONSOLESHIFT_QUIET`.
 - In Low Power Mode macOS shows only every second frame in about half of the launches, so `delay` and `sharp` fail at random. Neither
   `beginActivity` nor the moment between two refreshes of the screen changes that. Why is not known, and a real session was not looked at.
 - With a VPN on the Mac that looks at every connection, a UDP packet is lost if its socket is closed at once, see

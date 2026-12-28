@@ -17,6 +17,7 @@ typedef struct {
 @property (atomic, readonly) BOOL on;              // its picture is the one that is seen
 @property (atomic, readonly) int skipped;          // frames a newer one took the place of
 @property (nonatomic, copy) void (^told)(Drawn d); // twice for a frame, when it is drawn and when it is on the screen; any thread
+- (CAMetalLayer *)renew;                           // the main thread: another layer in place of this one, see there
 - (void)prepare;                                   // makes everything it needs, in the background
 - (BOOL)takes:(CVPixelBufferRef)im;                // a kind of picture it can show
 - (void)show:(CVPixelBufferRef)im number:(int)n at:(double)due; // a time that has passed: at once. The newest one wins

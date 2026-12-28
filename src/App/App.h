@@ -20,6 +20,7 @@
 @interface App : NSObject <NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSTextFieldDelegate, WKNavigationDelegate>
 @property Player *player;
 @property NSWindow *win;
+@property NSView *front;                                   // the picture of Ultra Low, over the usual one
 @property dispatch_queue_t ctl;                            // serial queue that runs the watching loop
 @property Router *router;                                  // asked while there is a session: on whose side is the trouble
 @property NSString *watching;                              // name of the account on screen

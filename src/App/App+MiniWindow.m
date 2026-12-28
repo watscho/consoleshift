@@ -70,6 +70,7 @@
 	NSView *c = m.contentView;
 	m.contentView = [NSView new];
 	self.win.contentView = c;
+	self.front.layer = [self.player newFront]; // it has been in this window before, see `renew`
 	self.home.frame = c.bounds;
 	[c addSubview:self.home positioned:_homeNext ? NSWindowBelow : NSWindowAbove relativeTo:_homeNext];
 	self.mini = nil;

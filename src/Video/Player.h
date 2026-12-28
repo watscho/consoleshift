@@ -24,6 +24,7 @@ typedef struct {
 @interface Player : NSObject
 @property (nonatomic) AVSampleBufferDisplayLayer *layer;
 @property (nonatomic, readonly) CALayer *front; // the picture of Ultra Low, hidden without it. It belongs over the other one
+- (CALayer *)newFront;                          // another one in its place, for a window it was in before
 
 // ---- The stream coming in, from any thread
 - (void)setHEVC:(BOOL)hevc hdr:(BOOL)hdr;

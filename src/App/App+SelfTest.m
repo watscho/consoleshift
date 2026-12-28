@@ -6572,6 +6572,7 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 	NSString * (^way)(void) = ^{ return pl.ultraWay; };
 	AudioObjectID out = usualDevice(NO);
 	if (!out) printf("     this Mac has no sound output: that part is not tested\n");
+	__block BOOL says = NO; // macOS tells when a picture was on the screen. It never does for an invisible window
 	void (^look)(NSString *, double, BOOL, int) = ^(NSString *name, double sec, BOOL quick,
 	                                                int freeze) { // watch the screen for some seconds
 		int was = -1, wrong = 0, back = 0, seen = 0;
@@ -6612,6 +6613,8 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		    ok ? "ok  " : "FAIL", name.UTF8String, w.UTF8String, seen, sec, wrong, back, pause * 1000, behind / MAX(seen, 1) * 1000,
 		    t.shown * 1000, t.decode95 * 1000, t.draw95 * 1000, t.need * 1000, t.typical * 1000, t.late, pl.delay * 1000);
 		fflush(stdout);
+		if (quick && says && isnan(t.shown)) want(@"macOS does not say any more when a picture is on the screen", NO);
+		if (quick && !isnan(t.shown)) says = YES;
 	};
 	[NSThread detachNewThreadWithBlock:^{
 		usleep(1500000);
@@ -6619,6 +6622,7 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		main(^{ [self useUltra]; });
 		usleep(1300000); // it begins at a keyframe, and the sound's device needs a moment
 		look(@"Ultra Low", 3, YES, 90);
+		if (!says) printf("     macOS does not say when a picture is on the screen: that part is not tested\n");
 		main(^{ [self miniReport:"ultra" png:png]; });
 		double wrong = [pl wrongColours];
 		want([NSString stringWithFormat:@"the colours are those of macOS, %.2f of 255 off", wrong], wrong >= 0 && wrong < 1.5);
@@ -6629,11 +6633,21 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		want(@"a keyframe was asked for", asked > 0);
 		main(^{ [self.win setContentSize:NSMakeSize(1000, 562)]; });
 		look(@"another window size", 1, YES, 120);
-		main(^{ [self toggleMini:nil]; });
-		usleep(400000);
-		look(@"the mini window", 1, YES, 120);
-		main(^{ [self toggleMini:nil]; });
-		usleep(400000);
+		NSUInteger (^place)(void) = ^{
+			__block NSUInteger n;
+			main(^{ n = [self.front.layer.superlayer.sublayers indexOfObject:pl.front]; });
+			return n;
+		};
+		NSUInteger before = place();
+		for (int i = 0; i < 2; i++) {
+			main(^{ [self toggleMini:nil]; });
+			usleep(400000);
+			look(@"the mini window", 1, YES, 120);
+			main(^{ [self toggleMini:nil]; });
+			usleep(400000);
+			look(@"back in the big one", 1, YES, 120);
+		}
+		want(@"the picture is still under the buttons", before != NSNotFound && place() == before);
 
 		__block NSMutableArray<NSNumber *> *keys = [NSMutableArray new], *mouse = [NSMutableArray new];
 		main(^{ self.keys.captured = YES; });

@@ -62,7 +62,8 @@ tried too and gave 0.939: it adds halos to letters. In photographs without fine 
 
 - `Sharper` decodes every frame at once, with or without enlarging it, and `Screen` draws it into a `CAMetalLayer` over the usual picture. The newest frame
   whose time has come wins. The PS5's 60 frames a second and the screen's are never quite the same, so in time every picture would wait for the one
-  before it. `judge:` sees that and leaves one frame out. HDR stays with the usual layer, shown immediately, because macOS fits its brightness to the
+  before it. `judge:` sees that and leaves one frame out. For that macOS has to say when a picture was on the screen, and it stops saying so when the
+  layer comes back from the mini window. So the big window gets a new layer then, see `renew`. HDR stays with the usual layer, shown immediately, because macOS fits its brightness to the
   screen and we could not compare that with our own.
 - `Speaker` opens the sound device itself and takes pieces of 256 pairs. `Line` keeps the sound by its moment on the Mac's clock, so it follows the
   picture as closely as the device allows, and moves with a short fade when the clocks run apart. It keeps 10 ms in hand, more after a gap.

@@ -46,6 +46,7 @@ typedef struct {
 @end
 
 @implementation Screen {
+	CAMetalLayer *_to; // the layer again, for the queue: `renew` may just be changing it
 	id<MTLDevice> _dev;
 	id<MTLCommandQueue> _queue;
 	id<MTLRenderPipelineState> _draw;
@@ -68,12 +69,8 @@ typedef struct {
 
 - (instancetype)init {
 	self = [super init];
-	_layer = [CAMetalLayer layer];
+	_layer = _to = [self fresh];
 	_layer.hidden = YES;
-	_layer.opaque = YES;
-	_layer.framebufferOnly = YES;
-	_layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
-	_layer.maximumDrawableCount = 3; // one on the screen, one on its way, one to draw into. With two the drawing has to wait for the screen
 	_q = dispatch_queue_create("screen", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
 	_lock = OS_UNFAIR_LOCK_INIT;
 	_line = [NSMutableArray new];
@@ -86,6 +83,41 @@ typedef struct {
 	CVPixelBufferRelease(_shown);
 	if (_tex) CFRelease(_tex);
 }
+- (CAMetalLayer *)fresh {
+	CAMetalLayer *l = [CAMetalLayer layer];
+	l.opaque = YES;
+	l.framebufferOnly = YES;
+	l.pixelFormat = MTLPixelFormatBGRA8Unorm;
+	l.maximumDrawableCount = 3; // one on the screen, one on its way, one to draw into. With two the drawing has to wait for the screen
+	return l;
+}
+
+// Once a layer comes back to a window it was in before, macOS shows its pictures but does not say when any more. Then nobody knows the real
+// delay, and `judge:` sees no queue. A new layer has no past.
+- (CAMetalLayer *)renew {
+	CAMetalLayer *l = [self fresh], *was = _layer;
+	l.hidden = was.hidden;
+	l.contentsScale = was.contentsScale;
+	l.frame = was.frame;
+	_layer = l;
+	dispatch_async(_q, ^{
+		l.device = self->_dev;
+		self->_to = l;
+		self->_fits = CGSizeZero; // `fit:` sets size and colours again
+		self->_kind = nil;
+		BOOL on = self.on;
+		if (on && self->_shown) [self again];
+		dispatch_async(dispatch_get_main_queue(), ^{ l.hidden = !on; }); // it may have changed on the way here
+	});
+	return l;
+}
+
+- (void)again { // the last picture once more
+	Waiting *w = [Waiting new];
+	w->im = CVPixelBufferRetain(_shown);
+	[self draw:w];
+}
+
 - (int)skipped {
 	return _left;
 }
@@ -104,14 +136,14 @@ typedef struct {
 	MTLRenderPipelineDescriptor *p = [MTLRenderPipelineDescriptor new];
 	p.vertexFunction = [l newFunctionWithName:@"whole"];
 	p.fragmentFunction = [l newFunctionWithName:@"picture"];
-	p.colorAttachments[0].pixelFormat = _layer.pixelFormat;
+	p.colorAttachments[0].pixelFormat = _to.pixelFormat;
 	if (p.vertexFunction && p.fragmentFunction) _draw = [_dev newRenderPipelineStateWithDescriptor:p error:&e];
 	_queue = [_dev newCommandQueue];
 	if (!_draw || !_queue || CVMetalTextureCacheCreate(NULL, NULL, _dev, NULL, &_tex)) {
 		LogLine(@"quick picture not possible: %@", e.localizedDescription ?: @"-");
 		return;
 	}
-	_layer.device = _dev;
+	_to.device = _dev;
 	_alarm = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, _q);
 	__weak Screen *me = self;
 	dispatch_source_set_event_handler(_alarm, ^{ [me pump]; });
@@ -136,10 +168,7 @@ typedef struct {
 	_wish = z;
 	os_unfair_lock_unlock(&_lock);
 	dispatch_async(_q, ^{ // a picture that stands still has to fit too
-		if (!self.on || !self->_shown || CGSizeEqualToSize(self.size, self->_fits)) return;
-		Waiting *w = [Waiting new];
-		w->im = CVPixelBufferRetain(self->_shown);
-		[self draw:w];
+		if (self.on && self->_shown && !CGSizeEqualToSize(self.size, self->_fits)) [self again];
 	});
 }
 
@@ -194,7 +223,7 @@ typedef struct {
 - (void)draw:(Waiting *)w {
 	double t0 = CACurrentMediaTime();
 	[self fit:w->im];
-	id<CAMetalDrawable> d = [_layer nextDrawable]; // waits if two pictures are on their way already, and up to a second without a screen
+	id<CAMetalDrawable> d = [_to nextDrawable]; // waits if two pictures are on their way already, and up to a second without a screen
 	Waiting *newer = CACurrentMediaTime() - t0 > 0.001 ? [self take] : nil; // meanwhile another one may have come
 	if (newer) {
 		_left++;
@@ -253,7 +282,7 @@ typedef struct {
 	dispatch_sync(_q, ^{
 		if (!self.ready) return;
 		[self fit:im];
-		MTLTextureDescriptor *t = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:self->_layer.pixelFormat
+		MTLTextureDescriptor *t = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:self->_to.pixelFormat
 		                                                                             width:w
 		                                                                            height:h
 		                                                                         mipmapped:NO];
@@ -293,11 +322,11 @@ typedef struct {
 	if (same && CGSizeEqualToSize(z, _fits)) return;
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
-	_fits = _layer.drawableSize = z;
+	_fits = _to.drawableSize = z;
 	if (!same) {
 		CGColorSpaceRef s = CVImageBufferCreateColorSpaceFromAttachments((__bridge CFDictionaryRef)a); // the same one macOS would use
 		if (!s) s = CGColorSpaceCreateWithName(kCGColorSpaceITUR_709);
-		_layer.colorspace = s;
+		_to.colorspace = s;
 		CGColorSpaceRelease(s);
 	}
 	[CATransaction commit];
@@ -352,7 +381,7 @@ typedef struct {
 - (void)front:(BOOL)yes {
 	_turn++;
 	self.on = yes;
-	CAMetalLayer *l = _layer;
+	CAMetalLayer *l = _to;
 	dispatch_async(dispatch_get_main_queue(), ^{
 		[CATransaction begin];
 		[CATransaction setDisableActions:YES];
