@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released yet
+
+- **Over PSN another picture no longer interrupts the game by itself.** The PS5 changes the picture only with a new connection, and through PSN that takes
+  about a minute without picture and controller. So **Speed**, **Balanced**, **Quality** and the picture lists now change the delay at once and ask about
+  the rest: **Reconnect Now** or **Later**
+- After a game over PSN the app waits a few seconds before it calls the PS5 again. A call that came too early was not heard, and then half a minute went by
+
 ## 0.20.0
 
 - **Play online, over the internet.** A list next to every account says how ConsoleShift reaches the PS5. Local is the home network, as before. **Online: PSN** plays from

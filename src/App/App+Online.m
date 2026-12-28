@@ -7,6 +7,9 @@
 
 enum { ASK_HOME = 10, SIGN_IN, SIGN_OUT };
 enum { CALLS = 5 }; // through PSN in a row without a picture, then it is time to say what is wrong
+// A PS5 that was called 4 s after a session did not hear it, twice out of two times, and only after 30 s the library gives up. 3 s more go
+// by until the call is out
+double gCallWait = 8;
 
 static NSString *const kPorts = @"port 9295 (TCP) and ports 9296, 9297 and 9302 (UDP)";
 static NSString *const kNoPS5 = @"PSN knows no PS5 with Remote Play for “%@”. On the PS5, sign in with this account and turn on Settings → "
@@ -311,6 +314,11 @@ static NSString *trouble(PsnEnd e, NSString *name) {
 
 // Through PSN: Sony calls the PS5, also out of its rest mode, and both sides look for a direct way. NULL: not this time.
 - (ChiakiHolepunchSession)call:(NSDictionary *)k found:(Found *)f {
+	if (_lastEnd && CACurrentMediaTime() - _lastEnd < gCallWait) {
+		[self say:@"The PS5 is still closing the last connection. Wait a few seconds…"];
+		while (atomic_load(&gWant) && CACurrentMediaTime() - _lastEnd < gCallWait) usleep(100000);
+		if (!atomic_load(&gWant)) return NULL;
+	}
 	_calls++;
 	if (_calls == 1) [self say:@"Asking PSN for your PS5…"];
 	PsnEnd end = PSN_OK;

@@ -23,6 +23,7 @@ extern atomic_bool gConnected;       // the PS5 accepted the session
 extern atomic_bool gRunning;         // the watching loop is running, including reconnects
 extern atomic_bool gWant;            // the user wants to watch
 extern atomic_bool gReopen;          // reconnect to apply a new quality
+extern atomic_int gAsked;            // the picture this session was asked for, see picked(), 0: none yet
 extern atomic_bool gNoVideo;         // the PS5 could not start this quality
 extern atomic_bool gRest, gRestSent; // rest mode was asked for / the command was sent
 extern atomic_bool gStopping;        // the app is quitting
@@ -30,6 +31,8 @@ extern atomic_bool gStopping;        // the app is quitting
 extern NSString *const kWakeHint; // what to turn on in the PS5 settings so that the Mac can wake it
 
 NSString *refusal(uint32_t reason, NSString *account); // explains a refusal code of the PS5
+int picked(int picture, int fps);                      // both in one number, never 0
+extern double gCallWait;                               // seconds after a session before PSN calls the PS5 again
 
 NSURL *nickURL(NSString *nick); // address of the ID lookup, nil if this cannot be a nickname
 
@@ -73,6 +76,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	BOOL _mayWake, _wakeFailed, _polling;
 	// over the internet
 	BOOL _far;         // the current session goes there
+	BOOL _byPSN;       // and through PSN, where a new connection takes long
 	NSString *_seenAt; // where the PS5 answered last, for turning it on
 	int _calls;        // through PSN since the last picture
 	BOOL _newToken;    // PSN refused the current one
@@ -285,6 +289,7 @@ void closeVoice(void); // before gSession is gone
 - (void)takeHint:(id)x;
 - (void)dropHint:(id)x;
 - (void)forgetNet;
+- (void)renew;
 - (void)toggleHints:(id)x;
 @end
 

@@ -52,7 +52,10 @@ static const Preset kPreset[CUSTOM] = {
 	return @{@"picture" : @(pic), @"fps" : @(p->fps), @"sharp" : @(p->sharp), @"delay" : @(p->delay), @"auto" : @NO};
 }
 
-- (BOOL)isNew:(NSDictionary *)d { // the console changes these two only with a new connection
+// The console changes these two only with a new connection. Through PSN the picture may still be the one from before
+- (BOOL)isNew:(NSDictionary *)d {
+	int asked = _byPSN ? atomic_load(&gAsked) : 0;
+	if (asked) return picked([d[@"picture"] intValue], [d[@"fps"] intValue]) != asked;
 	return [d[@"picture"] intValue] != qGet(@"picture") || [d[@"fps"] intValue] != qGet(@"fps");
 }
 
@@ -78,7 +81,9 @@ static const Preset kPreset[CUSTOM] = {
 	if ([d[@"sharp"] boolValue]) [s appendString:@", Sharper Picture"];
 	if (n < CUSTOM) [s appendString:@(kPreset[n].about)];
 	if (atomic_load(&gRunning) && [self isNew:d])
-		[s appendString:self.recording ? @", reconnects once, the recording goes on in a new file" : @", reconnects once"];
+		[s appendString:_byPSN           ? @", asks before it reconnects"
+		                : self.recording ? @", reconnects once, the recording goes on in a new file"
+		                                 : @", reconnects once"];
 	i.subtitle = s;
 	return YES;
 }
@@ -92,7 +97,7 @@ static const Preset kPreset[CUSTOM] = {
 	if (!d) return [self syncPreset];
 	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
 	if (n != CUSTOM && [self presetNow] == CUSTOM) [u setObject:[self inUse] forKey:@"custom"]; // to come back to
-	BOOL anew = [self isNew:d];
+	BOOL anew = atomic_load(&gRunning) && [self isNew:d];
 	for (NSString *k in @[ @"picture", @"fps" ]) [u setInteger:[d[k] intValue] forKey:k];
 	[self useSharp:[d[@"sharp"] boolValue]];
 	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(slid:) object:nil];
@@ -102,10 +107,8 @@ static const Preset kPreset[CUSTOM] = {
 	NSString *name = n < CUSTOM ? @(kPreset[n].name) : @"Custom";
 	LogLine(@"preset %@: %@, %d fps, sharper %d, delay %.2f s", name, qName(@"picture", qGet(@"picture")), qGet(@"fps"), self.player.sharp,
 	        self.player.delay);
-	if (anew && atomic_load(&gRunning))
-		atomic_store(&gReopen, true); // last, so that one connection takes everything
-	else if ([self canCapture])
-		[self toast:name];
+	if (anew) [self renew]; // last, so that one connection takes everything
+	if ((!anew || _byPSN) && [self canCapture]) [self toast:name];
 }
 
 - (void)syncPreset {
