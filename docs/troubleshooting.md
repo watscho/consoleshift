@@ -88,7 +88,7 @@ A number other than zero is orange. Screenshots and recordings stay clean, and t
 | Number | What it means |
 |---|---|
 | Frames | Frames per second, or **paused** if none came for half a second |
-| Lost, Late | The same as in the short line |
+| Lost, late | The same two numbers as in the short line |
 | Between frames | Usually 17 ms at 60 fps. The second number is the longest pause |
 | Jitter | How far frames come behind their time. If it is larger than the chosen delay, some are shown late: choose a longer one |
 | Decode, draw | How long the Mac needs for a frame, with Ultra Low or Sharper Picture. Otherwise macOS does it and does not say |

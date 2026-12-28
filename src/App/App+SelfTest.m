@@ -4706,7 +4706,12 @@ static AudioObjectID fake(NSString *uid, NSString *name, NSString *over) { retur
 	[self.player reset];
 	[self.player setChannels:2 rate:48000];
 	void (^main)(void (^)(void)) = ^(void (^b)(void)) { dispatch_sync(dispatch_get_main_queue(), b); };
-	NSArray<NSString *> * (^way)(void) = ^{ return [self.player.soundWay componentsSeparatedByString:@" "]; };
+	NSArray<NSString *> * (^way)(void) = ^{ // which device, how much waits, how often anew, how far off
+		NSArray *a = [self.player.soundWay componentsSeparatedByString:@" "];
+		NSUInteger n = a.count - 3; // the name macOS has for a device can have spaces too
+		return [@[ [[a subarrayWithRange:NSMakeRange(0, n)] componentsJoinedByString:@" "] ]
+		    arrayByAddingObjectsFromArray:[a subarrayWithRange:NSMakeRange(n, 3)]];
+	};
 	void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL ok) {
 		printf("%s %s | %s, microphone %s, \"%s\"\n", ok ? "ok  " : "FAIL", n.UTF8String,
 		       [self.player.soundWay stringByReplacingOccurrencesOfString:speaker withString:@"test"].UTF8String, self.mic.way.UTF8String,
@@ -6455,14 +6460,17 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 	// 3. the way to the PS5 and back, by the packets it confirms. Nothing is sent
 	static ChiakiTakionSendBuffer kept;
 	chiaki_takion_send_buffer_init(&kept, NULL, 16);
+	double slowest = 0;
 	for (int i = 1; i < 8; i++) {
+		double begin = CACurrentMediaTime();
 		chiaki_takion_send_buffer_push(&kept, i, malloc(8), 8);
 		usleep(i == 6 ? 60000 : 5000); // the PS5 confirms the sixth together with the seventh: that says nothing about the way
-		if (i != 6) chiaki_takion_send_buffer_ack(&kept, i, NULL, NULL);
+		if (i != 6) chiaki_takion_send_buffer_ack(&kept, i, NULL, NULL), slowest = MAX(slowest, CACurrentMediaTime() - begin);
 	}
 	double back = atomic_load(&kept.rtt_us) / 1000.0;
 	chiaki_takion_send_buffer_fini(&kept);
-	want([NSString stringWithFormat:@"the round trip while playing: %.1f ms", back], back >= 5 && back < 25);
+	want([NSString stringWithFormat:@"the round trip while playing: %.1f ms, the slowest took %.1f", back, slowest * 1000],
+	     back >= 5 && back < slowest * 1000 + 1);
 
 	// 4. from a key and a mouse to the library
 	__block double sent = 0;

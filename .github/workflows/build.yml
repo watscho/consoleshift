@@ -2,7 +2,7 @@
 name: Build and test
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -25,14 +25,14 @@ jobs:
           make 2>&1 | tee build.txt
           ! grep -E '^src/.*(warning|error):' build.txt
       - name: Self-tests
-        run: CONSOLESHIFT_ALONE=1 make test
+        run: CONSOLESHIFT_VIRTUAL=1 make test
       - name: What the failed tests said
         if: always()
         run: |
           cd build/test/results
           for t in $(ls -d */ | tr -d /); do
             [ -f $t/failed ] || [ $t = ultra ] || continue
-            echo "::group::$t"; tail -n 80 $t/output.txt; tail -n 15 $t/errors.txt; echo "::endgroup::"
+            echo "::group::$t"; cat $t/failed; tail -n 80 $t/output.txt; tail -n 15 $t/errors.txt; echo "::endgroup::"
           done
       - name: Pictures
         if: always()

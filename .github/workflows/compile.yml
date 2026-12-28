@@ -16,7 +16,6 @@ jobs:
       matrix:
         include:
           - { os: macos-26, arch: arm64 }
-          - { os: macos-26-intel, arch: x86_64 }
     name: ${{ matrix.arch }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -56,9 +55,9 @@ jobs:
           ! grep -E '^src/.*(warning|error):' out.txt && exit $code
       - name: Tests
         run: |
-          export CONSOLESHIFT_ALONE=1
+          export CONSOLESHIFT_VIRTUAL=1
           R=build/test/results
-          for t in ultra numbers ultra keyboard ultra presets home; do
+          for t in ultra numbers controller devices ultra keyboard cable ultra; do
             make BREW="$HOME/libs" test ONLY=$t > one.txt 2>&1 || true
             echo "::group::$t"; grep -E '^(ok|FAIL)' one.txt || tail -5 one.txt
             tail -n 90 $R/$t/output.txt | grep -v '^\[V\]'; tail -n 15 $R/$t/errors.txt; echo "::endgroup::"
@@ -73,4 +72,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: make verify
+      - name: make verify, but asked with git, because GitHub's API allows this machine too few questions
+        run: |
+          python3 - <<'PY'
+          import io, json, re, runpy, subprocess, tempfile, urllib.request
+          def ask(request, timeout=0):
+              repo, commit = re.search(r"repos/([^/]+/[^/]+)/git/trees/(\w+)", request.full_url).groups()
+              d = tempfile.mkdtemp()
+              git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True, text=True).stdout
+              git("init", "-q")
+              git("fetch", "-q", "--depth=1", "--filter=blob:none", f"https://github.com/{repo}", commit)
+              lines = [l.split(None, 3) for l in git("ls-tree", "-r", "FETCH_HEAD").splitlines()]
+              return io.BytesIO(json.dumps({"tree": [{"sha": l[2], "path": l[3]} for l in lines]}).encode())
+          urllib.request.urlopen = ask
+          runpy.run_path("scripts/verify-third-party.py")
+          PY
