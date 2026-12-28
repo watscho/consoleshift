@@ -55,6 +55,9 @@ make test
 settings and accounts. A single test runs with `make test ONLY=recording`; the names are in `tests/run.sh`.
 With `CONSOLESHIFT_QUIET=1` in front the windows stay invisible, which suits the tests that do not measure the picture, such as `home`.
 
+GitHub builds every pull request and runs the tests too. Its Macs are virtual ones where the picture stutters, so a test that depends on time says `late` there
+and not `FAIL`. Only a real Mac can tell about those.
+
 Before you send a pull request:
 
 1. `make` gives no warnings from `src/` and `make test` passes.

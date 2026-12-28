@@ -13,7 +13,8 @@ the internet. The Remote Play protocol comes from the bundled C library chiaki-n
 | All tests, about two minutes, no PS5 | `make test` |
 | One test | `make test ONLY=recording` (names in `tests/run.sh`) |
 | The same without windows in the way of whoever uses the Mac | `CONSOLESHIFT_QUIET=1 make test` |
-| Measure how smooth the picture is, 70 s | `make test ONLY=pace`, not a part of `make test` |
+| The same on a virtual Mac, one by one, 16 minutes | `CONSOLESHIFT_VIRTUAL=1 make test`, as `.github/workflows/build.yml` does |
+| Measure how smooth the picture is, 120 s | `make test ONLY=pace`, not a part of `make test` |
 | Check a real DualSense, on a USB cable or on Bluetooth, 20 s, no PS5 | `make test ONLY=dualsense`, not a part of `make test` |
 | Format `src/` | `make format` |
 | Measure what the app costs the Mac, with a game on the screen | `make benchmark`, see `docs/benchmarks.md` |
@@ -141,6 +142,8 @@ so it was taken out. Stretching was not wanted either.
 - `terminate:` during a session waits inside itself for `finish:`, which comes over the main queue. Called from a block of that queue it waits in vain
   and the app is killed after 4 seconds. Use `soon`.
 - macOS draws no frames in a covered window, so tests that count frames keep theirs on top. With the screen locked or off they fail.
+- On the virtual Macs of GitHub frames and timers come unevenly, and macOS never says when a picture was on the screen. So there a failure of the tests
+  in `TIMED` of `tests/run.sh` is printed as `late` and does not count: the code before 0.21.0 failed most of them there too. They count on a real Mac.
 - In Low Power Mode macOS shows only every second frame in about half of the launches, so `delay` and `sharp` fail at random. Neither
   `beginActivity` nor the moment between two refreshes of the screen changes that. Why is not known, and a real session was not looked at.
 - With a VPN on the Mac that looks at every connection, a UDP packet is lost if its socket is closed at once, see
