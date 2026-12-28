@@ -64,6 +64,9 @@ it needs a fast and steady network. If your delay is longer than 0.15 seconds wh
   step holds the picture for about three frames. Choose a delay or touch the scale to switch Auto off.
 - 0.05, the shortest on the scale, is for a cable. Pauses in the network longer than that show as stutter, and the sound follows about
   0.05 seconds after the picture.
+- **Ultra Low**, also in that list, is for games where every moment counts, with a cable or very good Wi-Fi. Frames are shown as soon as they are
+  there, and the sound comes as soon as your speakers allow. When frames come unevenly, the delay grows to as much as 0.05 seconds and later goes back.
+  Longer pauses show as stutter: then choose Auto. Bluetooth headphones add 0.1 to 0.3 seconds to the sound, no app can change that.
 - Connect the PS5 to the router with a cable, and the Mac too if you can. With Wi-Fi, use the 5 GHz network and stay close to the router.
 
 The delay is the same for watching and playing. If the network gets worse, a line at the top offers a longer delay or a lower quality, and says

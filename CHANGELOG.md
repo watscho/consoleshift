@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.0
+
+- **Ultra Low Latency**, the first choice in the Quality list, and **Ultra Low** in the list of delays. Every frame is shown as soon as the Mac has
+  decoded it, and the sound no longer waits the 0.1 seconds that macOS keeps for it. If frames begin to come unevenly, ConsoleShift adds a few
+  thousandths of a second, never more than 0.05, and takes them away again. It is made for a cable or very good Wi-Fi.
+  [When to choose it](docs/controls.md#delay-while-playing). HDR works with it too, but macOS still shows that picture, a little later
+- With Ultra Low the stick follows the mouse 250 times a second, twice as often as before
+- The parts of ConsoleShift that receive the picture and send what you press go before other programs when the Mac is busy
+- **View → Connection Details** shows how long decoding and drawing take, if ConsoleShift does it itself. **Round trip** is now measured all the time and
+  not only while connecting. The connection report has three new columns at the end
+- For the curious: a [way to compare](docs/benchmarks.md) ConsoleShift with other Remote Play apps on your own Mac, and a [roadmap](docs/roadmap.md)
+
 ## 0.20.0
 
 - **Play online, over the internet.** A list next to every account says how ConsoleShift reaches the PS5. Local is the home network, as before. **Online: PSN** plays from

@@ -47,7 +47,7 @@ First of all, does the account say **Online** in the list? How it is set up is i
 | Keys do nothing | Press ⌘K while watching. The cursor has to disappear |
 | No text field when the PS5 opens its keyboard | Check that Keyboard → Type Text on the PS5 has a tick, then connect again. Some games draw a keyboard of their own, there use the controller |
 | The car does not drive with W | Press **T**: the corner has to say **Driving**. If W shoots on foot, press **T** again |
-| The game reacts late | Choose a shorter delay in the View menu, see [Delay while playing](controls.md#delay-while-playing) |
+| The game reacts late | Choose a shorter delay or **Ultra Low** in the View menu, see [Delay while playing](controls.md#delay-while-playing) |
 | The DualSense vibrates weakly on a USB cable | For macOS the controller is also a speaker, and its volume counts for the vibration too. ConsoleShift offers **Turn Up** when it notices. By hand: choose the controller in System Settings → Sound → Output, move the volume to the right, then choose your speakers again |
 | The sound of the Mac comes from the controller | Choose your speakers in System Settings → Sound → Output. The game stays on the ones it was on |
 | Friends don't hear you | The microphone over the picture has to be blue: press ⌘T. If you hold a key to talk, the corner has to say **Microphone on**. Check which microphone is chosen in Sound → Input, and on the PS5 that you joined the chat and are not muted there |
@@ -91,16 +91,17 @@ A number other than zero is orange. Screenshots and recordings stay clean, and t
 | Lost, Late | The same as in the short line |
 | Between frames | Usually 17 ms at 60 fps. The second number is the longest pause |
 | Jitter | How far frames come behind their time. If it is larger than the chosen delay, some are shown late: choose a longer one |
+| Decode, draw | How long the Mac needs for a frame, with Ultra Low or Sharper Picture. Otherwise macOS does it and does not say |
 | Lost packets | Small pieces lost on the way. A few do no harm, they are restored |
 | Mac to router | From the Mac to the router and back, and the longest time or the number of lost answers. A dash means that the router does not answer |
 | Trouble | On whose side frames got lost or held up, see below |
-| Round trip | From the Mac to the PS5 and back, measured once while connecting |
+| Round trip | From the Mac to the PS5 and back, as quickly as the PS5 answers. Measured about once a second |
 | Needed here | The shortest delay that shows 99 of 100 frames in time on this network. It comes after about 45 seconds, and one or two long pauses in 40 seconds do not change it |
 | Real delay | From the moment a frame reaches the Mac until it is shown |
 | To spare | What is left of the delay when a frame is ready. Close to 0 means that the delay is too short |
 | In the queue | How long a frame waits for the Mac. More than a few ms means that the Mac is busy |
 
-For Between frames, Jitter, To spare and In the queue, 95 of 100 frames do as well as the number or better.
+For Between frames, Jitter, Decode, draw, To spare and In the queue, 95 of 100 frames do as well as the number or better.
 
 **On whose side is the trouble?** The picture goes from the PS5 to the router and from there to the Mac. While you watch, ConsoleShift sends the router
 a small echo request 50 times a second. If frames get lost or late while the router answers quickly, the trouble is on the other side.
@@ -126,11 +127,13 @@ addresses or dates. ConsoleShift does not send it anywhere.
 | `rx_fps`, `rx_mbps` | Frames and megabits that arrived in this second |
 | `gap_p95_ms`, `gap_max_ms` | Between frames: 95 of 100, and the longest |
 | `lost`, `late`, `packet_loss_pct` | Lost frames, late frames, share of lost packets |
-| `round_trip_ms` | Measured once while connecting |
+| `round_trip_ms` | Round trip from the table above |
 | `needed_ms` | The delay that would have shown 99 of 100 frames of this second in time |
 | `auto` | 1 when Auto chooses the delay |
 | `router_ms`, `router_max_ms`, `router_lost` | Mac to router: the usual time, the longest one, answers that never came |
 | `side` | `ps5`, `mac` or `both` if frames got lost or late in this second, see Trouble above |
+| `ultra` | 1 with Ultra Low |
+| `decode_p95_ms`, `draw_p95_ms` | How long the Mac needed to decode and to draw a frame, for 95 of 100. Empty if macOS does it |
 
 An empty place means that there was nothing to measure.
 

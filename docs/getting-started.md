@@ -45,6 +45,7 @@ choose the account that the game is running under.
 
   | | Picture | Delay | Sharper Picture | For |
   |---|---|---|---|---|
+  | **Ultra Low Latency** | 1080p, 60 fps | 0 to 0.05 seconds, by itself | off | Quick games with a cable |
   | **Speed** | 1080p, 60 fps | 0.05 seconds | off | Playing with a cable |
   | **Balanced** | 1080p, 60 fps | 0.15 seconds | off | Everything else, chosen at the start |
   | **Quality** | 1080p, 60 fps, with HDR if the screen with the window can show it | 0.15 seconds | on | A large window |

@@ -30,7 +30,7 @@ LIBOBJ   := $(LIBSRC:%.c=build/obj/%.o)
 APPOBJ   := $(APPSRC:%.m=build/obj/%.o)
 TESTOBJ  := $(APPSRC:%.m=build/obj-test/%.o)
 
-.PHONY: all run install test package dmg setup screenshots format verify clean help
+.PHONY: all run install test package dmg setup screenshots benchmark format verify clean help
 .DEFAULT_GOAL := all
 MAKEFLAGS += -j$(shell sysctl -n hw.ncpu)
 
@@ -61,6 +61,9 @@ setup: ## Check this Mac and install what the build needs
 
 screenshots: $(TESTAPP) ## Redraw the pictures in docs/images
 	./scripts/screenshots.sh
+
+benchmark: ## Measure what the open app costs this Mac, a minute with a game on the screen
+	./scripts/benchmark.sh
 
 format: ## Format src/ the way the project does it
 	xcrun clang-format -i $(wildcard src/*.m src/*/*.[mh])

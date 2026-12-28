@@ -16,6 +16,7 @@ the internet. The Remote Play protocol comes from the bundled C library chiaki-n
 | Measure how smooth the picture is, 70 s | `make test ONLY=pace`, not a part of `make test` |
 | Check a real DualSense, on a USB cable or on Bluetooth, 20 s, no PS5 | `make test ONLY=dualsense`, not a part of `make test` |
 | Format `src/` | `make format` |
+| Measure what the app costs the Mac, with a game on the screen | `make benchmark`, see `docs/benchmarks.md` |
 | Compare `third_party/` with upstream | `make verify` (needs internet) |
 | Redraw `docs/images` | `make screenshots` (needs ffmpeg) |
 | Archive with app and source | `make package` |
@@ -52,9 +53,12 @@ Test output and pictures land in `build/test/results/<name>/` and `build/test/re
 | Screenshots, recording, the last moment | `src/App/App+Capture.m`, `src/Video/Recorder.m`, the ring in `src/Video/Player.m` |
 | Sharing and the lighter copy | `src/App/App+Share.m`, `src/Video/Lighter.m` |
 | Smoothness, timing, decoding, sound | `src/Video/Player.m` |
+| Ultra Low: showing and playing without waiting | `src/Video/Screen.m`, `src/Video/Speaker.m`, `src/Video/Line.m`, the part `Ultra Low` in `src/Video/Player.m`, the rule for its delay: `ultraDelay` in `src/Video/Timing.m` |
+| Which threads go first | `threadBegins` in `src/App/App+Session.m` |
+| What comes next, and why | `docs/roadmap.md` |
 | Sharper picture | `src/Video/Sharper.m`, the part `Sharper picture` in `src/Video/Player.m` |
 | Resolution, frame rate, bitrate | `src/Console/Quality.m` |
-| Speed, Balanced, Quality, Custom | `src/App/App+Presets.m` |
+| Ultra Low Latency, Speed, Balanced, Quality, Custom | `src/App/App+Presets.m` |
 | Controller, vibration, triggers | `src/Input/Gamepad.m`, `src/App/App+Controller.m` |
 | DualSense on a USB cable: vibration as sound, messages to the controller | `src/Input/Cable.m`, the signal and its moment: `src/Input/Feel.m`, when it is used: `look:as:` and `wire:` in `src/Input/Gamepad.m` |
 | DualSense on Bluetooth: vibration in messages | `src/Input/Air.m`, only while Bluetooth is quick: `heard:` in `src/Input/Gamepad.m` |
@@ -126,6 +130,8 @@ so it was taken out. Stretching was not wanted either.
   stream, for recordings, and `_due` is when it is shown.
 - `audioOutputDeviceUniqueID` of `AVSampleBufferAudioRenderer` never goes back to nil, that is an exception. A renderer that failed stays so, a flush
   does not help. A new one stops the clock for about 0.1 s. See `playOn:` and `newSound`.
+- With `ultra` the usual layer and the sound of macOS stay ready behind `Screen` and `Speaker`, and take over when those cannot work. `copyShown` gives the
+  frame that is really seen. Set `ultra` before the delay that goes with it, as `applyDelay` does.
 - On another device the sound that waits for its turn is thrown away, and only a notification tells about it, see `soundAgain`.
 - A frame that builds on a lost one cannot be decoded, and neither can the next ones until a keyframe. `Sharper` notices it and `Player` asks for one.
 - A recording can start only with a keyframe. Ask for one with `needKeyframe`.

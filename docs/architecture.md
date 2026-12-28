@@ -23,7 +23,7 @@ saved exactly as they arrived, so the app needs little processor time.
 | `src/App/` | The window, menus and the course of a session. One `App` object split into categories, one file per topic |
 | `src/Console/` | Finding and waking the PS5, stored accounts, quality settings, the way to the router |
 | `src/Online/` | `PSN` (signing in, the user's consoles, the way to the PS5), `SignIn` (the window with Sony's page), `Web`, `Json` and `Wait` (what chiaki-ng's internet part needs, made with Apple's code), `Fake` (a made-up PSN and PS5 for the tests) |
-| `src/Video/` | `Player` shows the stream with a delay, `Sharper` enlarges it, `Recorder` writes it to files |
+| `src/Video/` | `Player` shows the stream with a delay, `Sharper` decodes and enlarges it, `Screen`, `Speaker` and `Line` are the short way of Ultra Low, `Recorder` writes the stream to files |
 | `src/Input/` | `Mic` (the microphone), `Gamepad`, `Cable` (a DualSense on a USB cable), `Air` (one on Bluetooth), `Feel` (its vibration waits there for its moment), `Keys` (keyboard and mouse), `Games` (ready-made keys), `KeysEditor` (the drawn controller), `Trackpad` (what macOS has set for it), `Shortcuts` (switches off those of macOS during a game) |
 | `src/Support/` | The log and `Devices` (speakers and microphones of the Mac) |
 | `resources/` | Info.plist, the icon, licences of OpenSSL and Opus |
@@ -39,7 +39,7 @@ saved exactly as they arrived, so the app needs little processor time.
 2. **Waking.** If the PS5 sleeps, `wakePS5` sends a signal with the account's key and the app waits for the answer 200.
 3. **Session.** `-[App oneSession:]` starts a chiaki-ng session with the account's keys. The library authenticates, decrypts, puts packets back
    together and restores lost ones.
-   Speed, Balanced and Quality are not saved: `presetNow` compares the settings with the rows of `kPreset`, and what fits none of them is Custom.
+   Ultra Low Latency, Speed, Balanced and Quality are not saved: `presetNow` compares the settings with the rows of `kPreset`, and what fits none of them is Custom.
 4. **Player.** Every complete frame, still compressed, goes to `-[Player pushVideo:size:index:]`. Sound arrives decoded as PCM. Each frame gets
    a place on the stream clock from its number and not from its arrival time, so frames that come in bursts still play evenly.
 5. **Delay.** A frame is shown `delay` seconds after its place on the clock. Interruptions shorter than the delay are invisible.
@@ -47,6 +47,7 @@ saved exactly as they arrived, so the app needs little processor time.
    With **Auto** the app moves the delay itself, see `autoDelay` in `Timing.m`. Every 5 seconds the player says which delay would have shown 99 of
    100 frames in time, and the third worst of the last eight answers counts, so two pauses in 40 seconds change nothing. On made-up networks 95 of
    100 was not enough: Auto went down to 0.05 with up to 1% of frames late on good Wi-Fi, against 0.2% or less with 99.
+   **Ultra Low** takes another way, see below.
 6. **Screen.** `AVSampleBufferDisplayLayer` decodes on the Mac's video chip, HDR included.
 7. **Sharper picture**, when it is on. `Sharper` decodes the frame itself, enlarges the brightness with a Lanczos filter, sharpens the edges with Metal
    and hands the finished frame to the same layer. The layer cannot change from compressed to finished frames in the middle, so the switch
@@ -56,6 +57,24 @@ saved exactly as they arrived, so the app needs little processor time.
 Measured for the sharper picture on an M5 Pro, 1080p to 3600 × 2026 at 60 fps: 3 to 5 ms for a frame, about 2.5 ms of them on the graphics
 processor, and 140 MB of memory. Compared with a 4K original, similarity (SSIM) of a drawn test scene grew from 0.957 to 0.974. MetalFX was
 tried too and gave 0.939: it adds halos to letters. In photographs without fine lines there is almost no difference.
+
+**Ultra Low.** `AVSampleBufferDisplayLayer` has to be told a time in advance and the sound of macOS wants 0.1 seconds, so here both go another way:
+
+- `Sharper` decodes every frame at once, with or without enlarging it, and `Screen` draws it into a `CAMetalLayer` over the usual picture. The newest frame
+  whose time has come wins. The PS5's 60 frames a second and the screen's are never quite the same, so in time every picture would wait for the one
+  before it. `judge:` sees that and leaves one frame out. HDR stays with the usual layer, shown immediately, because macOS fits its brightness to the
+  screen and we could not compare that with our own.
+- `Speaker` opens the sound device itself and takes pieces of 256 pairs. `Line` keeps the sound by its moment on the Mac's clock, so it follows the
+  picture as closely as the device allows, and moves with a short fade when the clocks run apart. It keeps 10 ms in hand, more after a gap.
+  If the device does not start, the sound goes the usual way.
+- The delay follows `ultraDelay` in `Timing.m`. If the frames of 5 seconds all needed about the same time, there is none. If they came unevenly,
+  it goes up at once to what 99 of 100 needed, at most 0.05 s, and down again in steps of 5 ms after three better answers.
+- The stream clock, recordings and the last moment do not change. The switch happens at a keyframe, back to the usual way too: the picture in front goes
+  when the first frame behind it has its time.
+- `threadBegins` puts the library's threads for receiving, decrypting and controller input before other work.
+
+The round trip comes from the packets the PS5 confirms, about one a second, see change 7 in [THIRD_PARTY.md](../THIRD_PARTY.md). Whether the PS5 waits
+before it confirms one is not known. The `ultra` test plays a clip through all of this. It has not been tried with a real PS5 yet.
 
 **Recording** writes the compressed frames straight into an MP4 file, so there is no second encoding and no loss. The last moment is a ring of
 compressed frames in memory, about 50 MB for 30 seconds at the usual 10 to 12 Mbit/s. A file can only start with a keyframe, so the player asks the console
@@ -209,6 +228,8 @@ Since that was put right the picture comes, also when it takes 17 seconds: 1080p
 | Library threads | Callbacks at the top of `App+Session.m`. They hand the data over and return at once |
 | `player` | Everything inside `Player` and `Recorder` |
 | Video Toolbox and Metal threads | Decoding and drawing inside `Sharper`. Finished frames go back to `player` |
+| `screen` | Drawing for Ultra Low, see `Screen.m` |
+| `speaker` | Opening and closing the sound device for Ultra Low. Its own thread only takes from `Line`: no locks, no memory, no Objective-C |
 | `pad`, `pad.fx` | Controller state, vibration and triggers |
 | Thread of the controller's sound device | `play` in `Cable.m`. It takes the vibration from `Feel`: no locks, no memory, no Objective-C |
 | `pad.air` | Messages to a DualSense on Bluetooth, see `Air.m`. One can take several milliseconds |
