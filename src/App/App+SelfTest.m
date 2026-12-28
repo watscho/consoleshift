@@ -7102,11 +7102,13 @@ static void eachView(NSView *v, void (^see)(NSView *)) {
 					return [self.statusText.stringValue isEqual:s];
 				});
 			};
+			self->_pollHidden = YES; // another window may cover this one, and then the app would ask only every 30 s
 			status(@"PS5 is on: Test Game");
 			console = 0;
 			status(@"The PS5 doesn't answer at your home address");
 			console = 620;
 			status(@"PS5 is in rest mode");
+			self->_pollHidden = NO;
 			main(^{ ok = !self.powerBtn.hidden && [self->_seenAt isEqual:@"127.0.0.1"]; });
 			want(@"it can be turned on from here", ok);
 			console = 200;
