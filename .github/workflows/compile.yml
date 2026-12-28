@@ -1,26 +1,71 @@
-# Only while 0.21.0 is made: the same tests with the code before it, to see which ones fail on GitHub's Macs anyway
-name: Before
+# Only while 0.21.0 is made: the tests of what is new, with everything they say, on whichever Mac GitHub has free
+name: What is new
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/compile.yml"]
+    paths: [src/**, tests/**, third_party/**, .github/workflows/compile.yml]
 permissions:
   contents: read
+concurrency:
+  group: new-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  before:
-    runs-on: macos-26
-    timeout-minutes: 40
+  new:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, arch: arm64 }
+          - { os: macos-26-intel, arch: x86_64 }
+    name: ${{ matrix.arch }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: git checkout 7dcdccf -- src resources third_party && rm -f src/Video/{Screen,Speaker,Line}.[hm] && git status --short
-      - run: make setup
-      - run: CONSOLESHIFT_ALONE=1 make test
-      - if: always()
+      - name: The newest Xcode
         run: |
+          ls -d /Applications/Xcode*
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sw_vers; xcodebuild -version; xcrun --show-sdk-version
+      - name: Ready-made libraries
+        run: |
+          mkdir -p "$HOME/libs/opt"
+          python3 - ${{ matrix.arch }} <<'PY'
+          import glob, hashlib, io, json, os, sys, tarfile, urllib.request
+          arm, libs = sys.argv[1] == "arm64", os.path.expanduser("~/libs")
+          def get(url, **head):
+              return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Homebrew", **head})).read()
+          for name in ("openssl@3", "opus"):
+              files = json.loads(get(f"https://formulae.brew.sh/api/formula/{name}.json"))["bottle"]["stable"]["files"]
+              print(name, list(files))
+              tags = [t for t in files if "linux" not in t and t.startswith("arm64_") == arm and "golden" not in t]
+              if not tags:
+                  os.symlink(f"/usr/local/opt/{name}", f"{libs}/opt/{name}")
+                  continue
+              data = get(files[tags[0]]["url"], Authorization="Bearer QQ==")
+              assert hashlib.sha256(data).hexdigest() == files[tags[0]]["sha256"]
+              tarfile.open(fileobj=io.BytesIO(data)).extractall(libs)
+              os.symlink(glob.glob(f"{libs}/{name}/*")[0], f"{libs}/opt/{name}")
+          PY
+          ls "$HOME/libs/opt"/*/lib/*.a
+      - name: Build
+        run: |
+          sed -i '' 's/-arch arm64/-arch ${{ matrix.arch }}/' Makefile
+          code=0; make -k BREW="$HOME/libs" build/ConsoleShift.app build/test/ConsoleShift.app > out.txt 2>&1 || code=$?
+          grep -vE '^(clang|ar|ld: warning) ' out.txt || true
+          ! grep -E '^src/.*(warning|error):' out.txt && exit $code
+      - name: Tests
+        run: |
+          system_profiler SPDisplaysDataType | head -30
+          export CONSOLESHIFT_ALONE=1
+          for t in ultra sharp timing numbers report presets home hdr playback sound; do
+            make BREW="$HOME/libs" test ONLY=$t > one.txt 2>&1 || true
+            echo "::group::$t"; grep -E '^(ok|FAIL)' one.txt || tail -5 one.txt
+            tail -n 80 build/test/results/$t/output.txt; tail -n 15 build/test/results/$t/errors.txt; echo "::endgroup::"
+          done
           cd build/test/results
-          for t in $(ls -d */ | tr -d /); do
-            [ -f $t/failed ] || continue
-            echo "::group::$t"; tail -n 60 $t/output.txt; tail -n 15 $t/errors.txt; echo "::endgroup::"
+          for p in ultra presets numbers home; do
+            [ -f $p.png ] || continue
+            sips -s format jpeg -s formatOptions 60 -Z 900 $p.png --out $p.jpg > /dev/null
+            echo "PICTURE $p"; base64 -i $p.jpg | fold -w 4000; echo "END $p"
           done
