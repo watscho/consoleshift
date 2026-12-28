@@ -1,0 +1,38 @@
+# Builds the app and runs the self-tests on a Mac of GitHub. It publishes nothing.
+name: Build and test
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: About this Mac
+        run: sw_vers; xcodebuild -version; sysctl -n machdep.cpu.brand_string hw.ncpu; system_profiler SPDisplaysDataType SPAudioDataType
+      - name: Libraries
+        run: make setup
+      - name: Build, no warnings from src
+        run: |
+          make 2>&1 | tee build.txt
+          ! grep -E '^src/.*(warning|error):' build.txt
+      - name: Self-tests
+        run: make test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            build/test/results/*.png
+            build/test/results/*.csv
+            build/test/results/*/output.txt
+            build/test/results/*/errors.txt
+            build/test/results/*/failed
