@@ -17,7 +17,8 @@ SOURCES = [  # local folder, repository, commit
     ("gf-complete", "streetpea/gf-complete", "fa54a4670a5705c84abf6c24b92b0cd479625478"),
 ]
 EXPECTED = {("chiaki-ng", file) for file in ("lib/src/takion.c", "lib/src/regist.c", "lib/src/ctrl.c", "lib/include/chiaki/ctrl.h",
-                                                    "lib/src/packetstats.c", "lib/src/session.c", "lib/src/remote/holepunch.c")}
+                                                    "lib/src/packetstats.c", "lib/src/session.c", "lib/src/remote/holepunch.c",
+                                                    "lib/src/takionsendbuffer.c", "lib/include/chiaki/takionsendbuffer.h")}
 
 
 def upstream(repo, commit):

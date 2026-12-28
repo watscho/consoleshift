@@ -6,6 +6,14 @@ void addBeat(Beats *s, Beat b) {
 	s->n = MIN(s->n + 1, BEATS);
 }
 
+Beat *beatOf(Beats *s, int number) {
+	for (int i = 1; number && i <= MIN(s->n, 120); i++) {
+		Beat *b = &s->b[(s->next - i + BEATS) % BEATS];
+		if (b->number == number) return b;
+	}
+	return NULL;
+}
+
 static int order(const void *a, const void *b) {
 	double x = *(const double *)a, y = *(const double *)b;
 	return x < y ? -1 : x > y;
@@ -15,20 +23,23 @@ static double part(const double *sorted, int n, double share) { return n < ENOUG
 
 Timing timingSince(const Beats *s, double from) {
 	static const size_t D = sizeof(double);
-	double gap[BEATS], slip[BEATS], wait[BEATS], need[BEATS], left[BEATS], shown[BEATS], loss = 0;
-	int n = 0, m = 0; // m: frames that have a time to be shown at
+	double gap[BEATS], slip[BEATS], wait[BEATS], need[BEATS], left[BEATS], shown[BEATS], decode[BEATS], draw[BEATS], loss = 0;
+	int n = 0, m = 0, k = 0, x = 0, y = 0; // m: frames that have a time to be shown at; k, x, y: those that were shown, decoded, drawn
 	Timing t = {.way = NAN, .wayMax = NAN};
 	for (int i = 1; i <= s->n; i++) {
 		const Beat *b = &s->b[(s->next - i + BEATS) % BEATS];
 		if (b->at <= from) break;
 		gap[n] = b->gap;
 		slip[n] = b->slip;
-		need[n] = b->slip + b->wait + ON_TIME;
+		need[n] = b->slip + b->wait + (b->must ?: ON_TIME);
 		wait[n++] = b->wait;
 		if (!isnan(b->left)) {
-			left[m] = b->left;
-			shown[m++] = b->left + b->wait;
+			left[m++] = b->left;
+			if (!b->shown) shown[k++] = b->left + b->wait;
 		}
+		if (b->shown) shown[k++] = b->shown;
+		if (b->decode) decode[x++] = b->decode;
+		if (b->draw) draw[y++] = b->draw;
 		loss += b->loss;
 		t.lost += b->lost;
 		t.late += b->late;
@@ -39,7 +50,9 @@ Timing timingSince(const Beats *s, double from) {
 	qsort(wait, n, D, order);
 	qsort(need, n, D, order);
 	qsort(left, m, D, order);
-	qsort(shown, m, D, order);
+	qsort(shown, k, D, order);
+	qsort(decode, x, D, order);
+	qsort(draw, y, D, order);
 	t.gap95 = part(gap, n, 0.95);
 	t.gapMax = part(gap, n, 1);
 	t.slip95 = part(slip, n, 0.95);
@@ -47,7 +60,10 @@ Timing timingSince(const Beats *s, double from) {
 	t.need = part(need, n, 0.99);
 	t.left95 = part(left, m, 0.05);
 	t.leftMin = part(left, m, 0);
-	t.shown = part(shown, m, 0.5);
+	t.shown = part(shown, k, 0.5);
+	t.typical = part(need, n, 0.5);
+	t.decode95 = part(decode, x, 0.95);
+	t.draw95 = part(draw, y, 0.95);
 	t.loss = n < ENOUGH ? NAN : loss / n;
 	return t;
 }
@@ -148,4 +164,27 @@ double autoDelay(Needs *s, double delay) {
 	if (s->calm < CALM || s->seen < NEEDS || delay <= AUTO_LEAST) return delay;
 	s->calm = 0;
 	return MAX(delay - frame, AUTO_LEAST);
+}
+
+void addFew(Few *s, double need, double typical) {
+	if (isnan(need) || isnan(typical)) return;
+	s->need[s->seen % FEWS] = need;
+	s->typical[s->seen++ % FEWS] = typical;
+}
+
+// When all frames come alike, each is shown as soon as it is ready. Otherwise they wait for the slowest ones, or the picture would jerk.
+#define ALIKE 0.004
+double ultraDelay(const Few *s, double delay) {
+	int n = MIN(s->seen, FEWS);
+	double most = 0, spread = 0;
+	if (!n) return delay;
+	for (int i = 0; i < n; i++) {
+		most = MAX(most, s->need[i]);
+		spread = MAX(spread, s->need[i] - s->typical[i]);
+	}
+	double last = s->need[(s->seen - 1) % FEWS], uneven = last - s->typical[(s->seen - 1) % FEWS];
+	if (uneven > ALIKE * 1.5 && last > delay + 0.001) return MIN(ceil(last * 1000 + 1) / 1000, ULTRA_MOST); // at once
+	if (n < FEWS) return delay;
+	double to = spread < ALIKE ? 0 : MIN(ceil(most * 1000 + 1) / 1000, ULTRA_MOST);
+	return to < delay - 0.0015 ? MAX(to, delay - 0.005) : delay; // in small steps
 }

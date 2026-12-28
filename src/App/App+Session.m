@@ -3,7 +3,9 @@
 #import "PSN.h"
 #import "SignIn.h"
 #import "Web.h"
+#include <chiaki/thread.h>
 #include <chiaki/videoreceiver.h>
+#include <pthread/qos.h>
 
 ChiakiLog gCLog;
 ChiakiSession gSession;
@@ -13,6 +15,13 @@ atomic_bool gLive, gConnected, gRunning, gWant, gReopen, gNoVideo, gRest, gRestS
 static ChiakiOpusDecoder gOpus;
 
 // ---- Callbacks of the protocol library, called on its own threads
+
+// Every thread of the library tells its name when it begins. Those that receive the picture, decrypt it and send what the player does go
+// before everything else on the Mac, or a busy one makes them wait
+void threadBegins(ChiakiThreadName name, void *user) {
+	BOOL first = name == CHIAKI_THREAD_NAME_TAKION || name == CHIAKI_THREAD_NAME_FEEDBACK || name == CHIAKI_THREAD_NAME_GKCRYPT;
+	if (first) pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+}
 
 static bool onVideo(uint8_t *buf, size_t n, int32_t lost, bool recovered, void *user) {
 	ChiakiVideoReceiver *vr = gSession.stream_connection.video_receiver;
@@ -347,6 +356,8 @@ NSString *refusal(uint32_t r, NSString *name) {
 				LogLine(@"packets of up to %u bytes from the PS5 and %u to it, %@", gSession.mtu_in, gSession.mtu_out,
 				        rtt ? @"measured" : @"a guess");
 			}
+			uint64_t live = atomic_load(&gSession.stream_connection.takion.send_buffer.rtt_us); // the PS5 confirms a packet every second
+			if (met && live) dispatch_async(dispatch_get_main_queue(), ^{ self->_rtt = live / 1e6; });
 			if (!restAt && atomic_load(&gRest) && atomic_load(&gConnected)) { // rest command; the PS5 closes the session itself
 				restAt = now;
 				ChiakiErrorCode g = chiaki_session_goto_bed(&gSession);

@@ -104,7 +104,7 @@
 	if (w.age < 8 || !self.home.hidden || atomic_load(&gRest) || atomic_load(&gRestSent))
 		return; // the first seconds after connecting do not count
 	[self noteNeed:w];
-	BOOL lost = w.lost >= 3 && w.lost * 100 >= w.frames + w.lost, live = w.delay < 0.05,
+	BOOL lost = w.lost >= 3 && w.lost * 100 >= w.frames + w.lost, live = w.delay < 0.05 && ![self ultraOn],
 	     late = live ? w.jerks >= 3 : w.late >= 3;                         // without a delay nothing can be late, but pauses show
 	if ([self autoOn] && self.player.delay < AUTO_MOST - 0.001) late = NO; // Auto deals with that itself
 	[self noteLost:lost late:late need:live ? w.gap + 0.1 : w.delay - w.lead + 0.1 by:lost ? w.lostBy : w.lateBy];

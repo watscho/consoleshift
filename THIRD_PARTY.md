@@ -40,7 +40,7 @@ make verify
 
 ### Our changes to chiaki-ng
 
-Seven files differ. The exact differences are in `third_party/patches/`.
+Nine files differ. The exact differences are in `third_party/patches/`.
 
 1. `lib/src/takion.c`, since 2026-12-25. The socket's receive buffer is 4 MB instead of 100 KB. With a heavy stream, packets were lost on the Mac
    itself because the old buffer overflowed:
@@ -60,6 +60,9 @@ Seven files differ. The exact differences are in `third_party/patches/`.
 6. `lib/src/remote/holepunch.c`, since 2026-12-28. When playing through PSN, the first packet of the PS5 came before the Mac's own. Security software
    on the Mac dropped it and then cut that way off for good. Now the Mac writes to every address of the PS5 first:
    [`0006-first-packet-from-here.patch`](third_party/patches/0006-first-packet-from-here.patch).
+7. `lib/src/takionsendbuffer.c` and `lib/include/chiaki/takionsendbuffer.h`, since 2026-12-28. The library measured the way to the PS5 and back only
+   while connecting. Now it also notes how long the PS5 takes to confirm a packet, so the app can show it while you play. Nothing more is sent:
+   [`0007-round-trip-while-playing.patch`](third_party/patches/0007-round-trip-while-playing.patch).
 
 ### Left out of chiaki-ng
 

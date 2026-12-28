@@ -136,6 +136,7 @@ static NSString *ms(double sec) {
 	put(@"Frames", stopped ? @"paused" : [NSString stringWithFormat:@"%.0f fps", fps], stopped);
 	put(@"Lost", [NSString stringWithFormat:@"%d", lost], lost > 0);
 	put(@"Late", [NSString stringWithFormat:@"%d", late], late > 0);
+	put(@"Decode, draw", isnan(w.decode95) ? @"macOS does it" : [NSString stringWithFormat:@"%@, %@", ms(w.decode95), ms(w.draw95)], NO);
 	group(@"Network");
 	put(@"Speed", speed, NO);
 	put(@"Between frames", [NSString stringWithFormat:@"%@, longest %@", ms(w.gap95), longest], NO);
@@ -148,11 +149,17 @@ static NSString *ms(double sec) {
 	    NO);
 	Side side = troubleIn(w);
 	put(@"Trouble", @[ @"–", @"on the PS5's side", @"on the Mac's side", @"on both sides" ][side], side != SIDE_UNKNOWN);
-	put(@"Round trip", _rtt > 0 ? [ms(_rtt) stringByAppendingString:@" at the start"] : @"–", NO);
+	put(@"Round trip", _rtt > 0 ? ms(_rtt) : @"–", NO);
 	group(@"Buffer");
-	put(@"Chosen delay", delay < 0.05 ? @"none" : [self autoOn] ? [ms(delay) stringByAppendingString:@", Auto"] : ms(delay), NO);
+	BOOL ultra = [self ultraOn];
+	put(@"Chosen delay",
+	    ultra           ? [NSString stringWithFormat:@"%.0f ms, Ultra Low", delay * 1000]
+	    : delay < 0.05  ? @"none"
+	    : [self autoOn] ? [ms(delay) stringByAppendingString:@", Auto"]
+	                    : ms(delay),
+	    NO);
 	double enough = _needs.seen < NEEDS ? NAN : enoughDelay(&_needs);
-	put(@"Needed here", enough <= AUTO_LEAST ? [ms(AUTO_LEAST) stringByAppendingString:@" or less"] : ms(enough), NO);
+	put(@"Needed here", enough <= AUTO_LEAST && !ultra ? [ms(AUTO_LEAST) stringByAppendingString:@" or less"] : ms(enough), NO);
 	put(@"Real delay", ms(w.shown), NO);
 	put(@"To spare", ms(w.left95), NO);
 	put(@"In the queue", ms(w.wait95), NO);

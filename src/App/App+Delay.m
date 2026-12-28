@@ -60,14 +60,17 @@ static double placeOf(double seconds) { return sqrt(MAX(seconds - SHORTEST, 0) /
 }
 
 - (void)slid:(id)x {
-	if ([self autoOn] || fabs(_slid - self.player.delay) > 0.001) [self useDelay:@(_slid)];
+	if ([self autoOn] || [self ultraOn] || fabs(_slid - self.player.delay) > 0.001) [self useDelay:@(_slid)];
 	[self syncDelay];
 }
 
-static NSNumber *const AUTO = @-1; // in place of the seconds
+static NSNumber *const AUTO = @-1, *const ULTRA = @-2; // in place of the seconds
 - (void)fillDelays:(NSMenu *)m {
-	NSArray *first = @[ AUTO, @"Auto", @"As short as the network allows, changes by itself" ];
-	for (NSArray *o in [@[ first ] arrayByAddingObjectsFromArray:delays()]) {
+	NSArray *first = @[
+		@[ AUTO, @"Auto", @"As short as the network allows, changes by itself" ],
+		@[ ULTRA, @"Ultra Low", @"The shortest way for picture and sound, best with a cable. 0 to 0.05 seconds by itself" ]
+	];
+	for (NSArray *o in [first arrayByAddingObjectsFromArray:delays()]) {
 		NSMenuItem *i = [m addItemWithTitle:o[1] action:@selector(pickDelay:) keyEquivalent:@""];
 		i.subtitle = o[2];
 		i.target = self;
@@ -80,7 +83,7 @@ static NSNumber *const AUTO = @-1; // in place of the seconds
 	NSMenuItem *own = self.delay.lastItem, *on = own; // the last row is there only while the delay is not one of the ready ones
 	for (NSMenuItem *x in self.delay.itemArray)
 		if (x != own && [self isDelay:x]) on = x;
-	own.title = delayName(d); // not seen with Auto, that has a row of its own
+	own.title = delayName(d); // not seen with Auto and Ultra Low, those have rows of their own
 	own.representedObject = @(d);
 	own.hidden = on != own;
 	[self.delay selectItem:on];
@@ -89,17 +92,19 @@ static NSNumber *const AUTO = @-1; // in place of the seconds
 }
 
 - (BOOL)isDelay:(NSMenuItem *)i { // the choice in use
-	BOOL on = [self autoOn];
-	return [i.representedObject isEqual:AUTO] ? on : !on && fabs([i.representedObject doubleValue] - self.player.delay) < 0.01;
+	BOOL on = [self autoOn], ultra = [self ultraOn];
+	if ([i.representedObject isEqual:ULTRA]) return ultra;
+	return [i.representedObject isEqual:AUTO] ? on : !on && !ultra && fabs([i.representedObject doubleValue] - self.player.delay) < 0.01;
 }
 
 - (void)pickDelay:(NSMenuItem *)i {
-	[i.representedObject isEqual:AUTO] ? [self useAuto] : [self useDelay:i.representedObject];
+	id d = i.representedObject;
+	[d isEqual:AUTO] ? [self useAuto] : [d isEqual:ULTRA] ? [self useUltra] : [self useDelay:d];
 }
 
 - (void)useDelay:(NSNumber *)d {
 	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(slid:) object:nil]; // the last choice wins
-	[self keep:d.doubleValue auto:NO];
+	[self keep:d.doubleValue auto:NO ultra:NO];
 	[self forgetNet];
 	LogLine(@"delay %@ s", d);
 }
@@ -109,35 +114,62 @@ static NSNumber *const AUTO = @-1; // in place of the seconds
 	return [NSUserDefaults.standardUserDefaults boolForKey:@"auto"];
 }
 
-- (void)keep:(double)d auto:(BOOL)on {
-	[NSUserDefaults.standardUserDefaults setBool:on forKey:@"auto"];
-	[NSUserDefaults.standardUserDefaults setDouble:d forKey:@"delay"];
+- (void)keep:(double)d auto:(BOOL)on ultra:(BOOL)ultra {
+	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
+	[u setBool:on forKey:@"auto"];
+	[u setBool:ultra forKey:@"ultra"];
+	[u setDouble:d forKey:@"delay"];
 	[self applyDelay];
 }
 
 - (void)useAuto { // it begins with the delay there is, if that is not out of its range
 	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(slid:) object:nil];
-	[self keep:MIN(MAX(self.player.delay, AUTO_LEAST), AUTO_MOST) auto:YES];
+	[self keep:MIN(MAX(self.player.delay, AUTO_LEAST), AUTO_MOST) auto:YES ultra:NO];
 	[self forgetNet];
 	LogLine(@"delay: auto, from %.3f s", self.player.delay);
 }
 
-- (void)noteNeed:(NetWin)w {                    // every 5 seconds, also without Auto: the details show it
-	if (w.age <= _needAge) _needs = (Needs){0}; // a new session
+// ---- Ultra Low. The delay is chosen by the app too, but at most 0.05 s, and the player shows and plays everything the shortest way
+- (BOOL)ultraOn {
+	return [NSUserDefaults.standardUserDefaults boolForKey:@"ultra"];
+}
+
+- (void)useUltra {
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(slid:) object:nil];
+	[self keep:0 auto:NO ultra:YES];
+	[self forgetNet];
+	LogLine(@"delay: ultra low");
+}
+
+- (void)noteNeed:(NetWin)w {                                     // every 5 seconds, also without Auto: the details show it
+	if (w.age <= _needAge) _needs = (Needs){0}, _few = (Few){0}; // a new session
 	_needAge = w.age;
 	addNeed(&_needs, w.need);
+	double was = self.player.delay;
+	if ([self ultraOn]) {
+		addFew(&_few, w.need, w.typical);
+		double d = ultraDelay(&_few, was);
+		if (fabs(d - was) < 0.0005) return;
+		[self keep:d auto:NO ultra:YES];
+		LogLine(@"ultra low: %.0f -> %.0f ms, the frames need %.1f, usually %.1f", was * 1000, d * 1000, w.need * 1000, w.typical * 1000);
+	}
 	if (![self autoOn]) return;
-	double was = self.player.delay, d = autoDelay(&_needs, was);
+	double d = autoDelay(&_needs, was);
 	if (fabs(d - was) < 0.001) return;
-	[self keep:d auto:YES];
+	[self keep:d auto:YES ultra:NO];
 	LogLine(@"auto delay %.3f -> %.3f s, the network needs %.3f", was, d, enoughDelay(&_needs));
 }
 
 - (void)applyDelay { // the same for watching and playing. Without Auto only the user changes it
 	NSUserDefaults *u = NSUserDefaults.standardUserDefaults;
 	double d = [u objectForKey:@"delay"] ? [u doubleForKey:@"delay"] : _usual;
-	d = MIN(MAX(d, 0), 3);
-	if (fabs(d - self.player.delay) > 0.001) self.player.delay = d;
+	BOOL ultra = [self ultraOn];
+	d = MIN(MAX(d, 0), ultra ? ULTRA_MOST : 3);
+	if (ultra != self.player.ultra) {
+		self.player.ultra = self.keys.often = ultra;
+		_few = (Few){0};
+	}
+	if (fabs(d - self.player.delay) > 0.0005) self.player.delay = d;
 	[self syncDelay];
 }
 

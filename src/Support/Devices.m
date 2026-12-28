@@ -60,6 +60,21 @@ NSString *nameOfDevice(AudioObjectID d) { return text(d, kAudioObjectPropertyNam
 
 NSString *uidOfDevice(AudioObjectID d) { return text(d, kAudioDevicePropertyDeviceUID); }
 
+double wayOfDevice(AudioObjectID d) {
+	AudioObjectPropertyAddress a = {kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain};
+	AudioObjectID stream[16] = {0};
+	UInt32 n = sizeof stream;
+	Float64 rate = 0;
+	if (AudioObjectGetPropertyData(d, &a, 0, NULL, &n, stream)) stream[0] = 0;
+	a = (AudioObjectPropertyAddress){kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal,
+	                                 kAudioObjectPropertyElementMain};
+	n = sizeof rate;
+	if (AudioObjectGetPropertyData(d, &a, 0, NULL, &n, &rate) || rate < 8000) return 0;
+	UInt32 all = number(d, kAudioDevicePropertyLatency, kAudioObjectPropertyScopeOutput);
+	if (stream[0]) all += number(stream[0], kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal);
+	return all / rate;
+}
+
 // The name comes from the controller: "DualSense Wireless Controller", older ones only the last two words. The model ends with the numbers
 // of the maker and the product.
 BOOL inPad(AudioObjectID d) {

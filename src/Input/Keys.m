@@ -888,7 +888,7 @@ static int plain(int c) {
 	addMove(&_moves[f], CACurrentMediaTime(), dx, dy);
 	if (_tick) return;
 	_tick = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
-	dispatch_source_set_timer(_tick, DISPATCH_TIME_NOW, 8 * NSEC_PER_MSEC, 0);
+	dispatch_source_set_timer(_tick, DISPATCH_TIME_NOW, (_often ? 4 : 8) * NSEC_PER_MSEC, 0);
 	__weak Keys *me = self;
 	dispatch_source_set_event_handler(_tick, ^{ [me look]; });
 	dispatch_resume(_tick);

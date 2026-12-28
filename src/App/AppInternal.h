@@ -11,6 +11,7 @@
 #include <chiaki/opusdecoder.h>
 #include <chiaki/regist.h>
 #include <chiaki/session.h>
+#include <chiaki/thread.h>
 #include <stdatomic.h>
 
 // ---- The current PS5 session, defined in App+Session.m. There is only ever one.
@@ -30,6 +31,7 @@ extern atomic_bool gStopping;        // the app is quitting
 extern NSString *const kWakeHint; // what to turn on in the PS5 settings so that the Mac can wake it
 
 NSString *refusal(uint32_t reason, NSString *account); // explains a refusal code of the PS5
+void threadBegins(ChiakiThreadName name, void *user);  // every thread of the library calls it first
 
 NSURL *nickURL(NSString *nick); // address of the ID lookup, nil if this cannot be a nickname
 
@@ -57,6 +59,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	double _usual;     // default delay
 	double _slid;      // where the delay scale was left
 	Needs _needs;      // what delay the network needed in this session
+	Few _few;          // the same for Ultra Low
 	double _needAge;
 	// console status, turning on and rest mode
 	int _state; // 200 on, 620 rest mode, 0 not found
@@ -119,7 +122,7 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 	NSString *_format; // size and colours of the picture
 	int _tall;
 	BOOL _isHDR;
-	double _rtt; // there and back in seconds, measured by the library while connecting, 0: unknown
+	double _rtt; // there and back in seconds, first measured while connecting and then every second, 0: unknown
 	int _hintKind, _hintPic;
 	BOOL _hintMuted, _tipSeen;
 	// self-tests only
@@ -168,7 +171,8 @@ NSString *delayName(double d); // "None", "1 second", "0.15 seconds"
 - (void)useDelay:(NSNumber *)d;
 - (void)useAuto;
 - (BOOL)autoOn;
-- (void)keep:(double)d auto:(BOOL)on;
+- (BOOL)ultraOn;
+- (void)keep:(double)d auto:(BOOL)on ultra:(BOOL)ultra;
 - (void)noteNeed:(NetWin)w;
 - (void)applyDelay;
 @end
@@ -440,6 +444,7 @@ BOOL macLeaves(NSAppleEventDescriptor *e); // the Mac itself wants the app to qu
 - (void)sharetest:(NSString *)file out:(NSString *)png;
 - (void)icontest:(NSString *)png;
 - (void)sharptest:(NSString *)file out:(NSString *)png;
+- (void)ultratest:(NSString *)file hdr:(NSString *)hdr out:(NSString *)png;
 - (void)typetest:(NSString *)file out:(NSString *)png;
 - (void)mictest:(NSString *)file out:(NSString *)png;
 - (void)cabletest;

@@ -70,12 +70,14 @@ start hint-loss  50 'shown: '                        --hinttest "$CLIPS/count.h2
 start hint-late  50 'hidden, delay 1.0'              --hinttest "$CLIPS/count.h265" late yes "$OUT/hint-late.png"
 start hint-sides 20 'sides ok'                       --hinttest "$CLIPS/count.h265" sides - "$OUT/hint-sides.png"
 start hint-clean 50 'end: shown 0'                   --hinttest "$CLIPS/count.h265" clean - "$OUT/hint-clean.png"
-wait # the next two count every frame on screen, so each needs the computer for itself
+wait # the next three count every frame on screen, so each needs the computer for itself
 start delay      40 'delay ok'                       --delaytest "$CLIPS/count.h265" 0.15,0.05,0.15,0.05,0.15,0.05,0.15,0.05,0.1,0
 wait
 start sharp      45 'sharp done'                     --sharptest "$CLIPS/count.h265" "$OUT/sharp.png"
+wait
+start ultra      75 'ultra ok'                       --ultratest "$CLIPS/count.h265" "$CLIPS/ramp.h265" "$OUT/ultra.png"
 # these run only by their names: a minute of measuring, and a check of a real DualSense, on a USB cable or over Bluetooth
-[ "$ONLY" != pace ] || start pace 90 'pace ok'       --pacetest "$CLIPS/count.h265" "$OUT/pace.csv"
+[ "$ONLY" != pace ] || start pace 120 'pace ok'       --pacetest "$CLIPS/count.h265" "$OUT/pace.csv"
 [ "$ONLY" != dualsense ] || start dualsense 60 'dualsense ok' --sensetest
 [ ${#NAMES[@]} -gt 0 ] || { echo "No test named \"$ONLY\""; exit 1; }
 

@@ -6,6 +6,7 @@
 #import "Devices.h"
 #import "Fake.h"
 #import "Feel.h"
+#import "Line.h"
 #import "Moves.h"
 #import "Games.h"
 #import "PSN.h"
@@ -20,6 +21,7 @@
 #include <chiaki/packetstats.h>
 #include <chiaki/regist.h>
 #include <chiaki/takion.h>
+#include <chiaki/takionsendbuffer.h>
 #include <json-c/json_object.h>
 #include <json-c/json_pointer.h>
 #include <json-c/json_tokener.h>
@@ -723,6 +725,13 @@ int selfTestCommand(int argc, const char **argv) {
 		[self sharptest:args[2] out:args[3]];
 		return YES;
 	}
+	if ([args containsObject:@"--ultratest"]) {
+		self.home.hidden = YES;
+		win.level = NSFloatingWindowLevel; // see --sharptest
+		[win orderFrontRegardless];
+		[self ultratest:args[2] hdr:args[3] out:args[4]];
+		return YES;
+	}
 	if ([args containsObject:@"--endtest"]) {
 		[win orderFrontRegardless];
 		[self endtest:args[2] out:args.count > 3 ? args[3] : nil];
@@ -1161,12 +1170,12 @@ int selfTestCommand(int argc, const char **argv) {
 		BOOL first = self.player.delay == 0.15 && [self.delay.titleOfSelectedItem isEqual:@"0.15 seconds (default)"] &&
 		             self.delay.lastItem.hidden;
 		printf("%s 0.15 seconds until something else is chosen\n", first ? "ok  " : "FAIL");
-		[self.delay.menu performActionForItemAtIndex:2];
+		[self.delay.menu performActionForItemAtIndex:3];
 		st("list 0.1");
 		for (NSMenuItem *x in NSApp.mainMenu.itemArray)
 			if ([x.submenu.title isEqual:@"View"]) [self pickDelay:[x.submenu itemWithTitle:@"2 seconds"]];
 		st("menu 2");
-		[self.delay.menu performActionForItemAtIndex:1];
+		[self.delay.menu performActionForItemAtIndex:2];
 		st("list None");
 		__block NSMenuItem *custom = nil;
 		for (NSMenuItem *x in NSApp.mainMenu.itemArray)
@@ -1207,7 +1216,7 @@ int selfTestCommand(int argc, const char **argv) {
 		want([NSString stringWithFormat:@"%d steps can be reached on the short scale", (int)steps.count],
 		     steps.count > 45 &&
 		         [[NSSet setWithObjects:@"0.05 s", @"0.10 s", @"0.15 s", @"0.20 s", @"0.25 s", @"0.30 s", nil] isSubsetOfSet:steps]);
-		[self.delay.menu performActionForItemAtIndex:1];
+		[self.delay.menu performActionForItemAtIndex:2];
 		want(@"a ready one after the scale",
 		     !self.player.delay && [self.delay.titleOfSelectedItem isEqual:@"None"] && self.delay.lastItem.hidden);
 		self.homeVolume.floatValue = 0.4;
@@ -1838,7 +1847,7 @@ static Follow follow(double rate, double speed, double window, BOOL quick) {
 			}
 		return (NSMenuItem *)nil;
 	};
-	NSArray *names = @[ @"Speed", @"Balanced", @"Quality", @"Custom" ];
+	NSArray *names = @[ @"Ultra Low Latency", @"Speed", @"Balanced", @"Quality", @"Custom" ];
 	BOOL (^is)(NSString *, int, int, BOOL, double, BOOL) = ^(NSString *n, int pic, int fps, BOOL sharp, double delay, BOOL aut) {
 		BOOL good = [self.preset.titleOfSelectedItem isEqual:n];
 		for (NSString *x in names) good &= (row(x).state != 0) == [x isEqual:n]; // one tick, on the right row
@@ -1860,6 +1869,15 @@ static Follow follow(double rate, double speed, double window, BOOL quick) {
 	want(@"it stays Quality on a screen without", is(@"Quality", PIC_HDR, 60, YES, .15, NO));
 	pick(@"Quality");
 	want(@"and chosen there it has no HDR", is(@"Quality", PIC_1080, 60, YES, .15, NO));
+	pick(@"Ultra Low Latency");
+	want([@"Ultra Low Latency: " stringByAppendingString:row(@"Ultra Low Latency").subtitle],
+	     is(@"Ultra Low Latency", PIC_1080, 60, NO, 0, NO) && self.player.ultra && [self ultraOn] &&
+	         [self.delay.titleOfSelectedItem isEqual:@"Ultra Low"]);
+	[self keep:.02 auto:NO ultra:YES];
+	want(@"it stays that when its delay has changed by itself", is(@"Ultra Low Latency", PIC_1080, 60, NO, .02, NO));
+	pick(@"Speed");
+	want(@"and Speed ends it", is(@"Speed", PIC_1080, 60, NO, .05, NO) && !self.player.ultra && ![self ultraOn]);
+	pick(@"Quality");
 	want(@"the ready ones leave no Custom behind", ![u objectForKey:@"custom"] && !row(@"Custom").enabled);
 	// somebody who had settings of their own before there were presets
 	[u setInteger:2 forKey:@"picture"];
@@ -1889,6 +1907,10 @@ static Follow follow(double rate, double speed, double window, BOOL quick) {
 	[self useDelay:@.15];
 	[self useAuto];
 	want(@"0.15 seconds with Auto is not Balanced", is(@"Custom", PIC_1080, 60, NO, .15, YES));
+	pick(@"Ultra Low Latency");
+	want(@"Ultra Low switches Auto off", is(@"Ultra Low Latency", PIC_1080, 60, NO, 0, NO));
+	pick(@"Custom");
+	want(@"and Custom switches it on again", is(@"Custom", PIC_1080, 60, NO, .15, YES) && !self.player.ultra);
 	pick(@"Balanced");
 	want(@"Balanced switches Auto off", is(@"Balanced", PIC_1080, 60, NO, .15, NO));
 	pick(@"Custom");
@@ -2036,9 +2058,9 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 	static const int eventAt[] = {-1, -1, 20, 20, 42}; // after a loss the next keyframe comes 0.3 s later
 	static const struct {
 		double delay;
-		BOOL sharp;
-	} modes[] = {{.15, NO}, {.15, YES}, {.05, YES}, {.05, NO}};
-	const int MODES = 4, REST = 2 * CYCLE, block = REST + NETS * PART, total = MODES * block + CYCLE, loop = 1500;
+		BOOL sharp, ultra;
+	} modes[] = {{.15, NO}, {.15, YES}, {.05, YES}, {.05, NO}, {0, NO, YES}, {.03, NO, YES}};
+	const int MODES = 6, REST = 2 * CYCLE, block = REST + NETS * PART, total = MODES * block + CYCLE, loop = 1500;
 	double *come = calloc(total, sizeof(double)), *seen = calloc(total, sizeof(double)), *blind = calloc(total, sizeof(double));
 	uint32_t dice = 0;
 	double due = 0;
@@ -2076,6 +2098,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 			if (come[i] >= 0 && w > 0) usleep(w * 1e6);
 			if (i % block == CYCLE / 2 && i / block < MODES)
 				dispatch_async(dispatch_get_main_queue(), ^{
+					self.player.ultra = modes[i / block].ultra;
 					self.player.delay = modes[i / block].delay;
 					self.player.sharp = modes[i / block].sharp;
 				});
@@ -2126,8 +2149,10 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 				double dark = 0; // the longest time between two looks at the screen: a busy Mac spoils the numbers
 				for (int i = from; i < from + PART; i++) dark = MAX(dark, blind[i]);
 				printf("%.2f   %-7s  %-13s  %3d of %3d  95%%: %4.1f  max: %5.1f  %6d  %7.0f ms  %9.1f  ", modes[m].delay,
-				       modes[m].sharp ? "on" : "off", nets[net], r.count, r.sent, r.p95 * 1000, r.max * 1000, r.uneven, r.lag * 1000,
-				       dark * 1000);
+				       modes[m].ultra   ? "ultra"
+				       : modes[m].sharp ? "on"
+				                        : "off",
+				       nets[net], r.count, r.sent, r.p95 * 1000, r.max * 1000, r.uneven, r.lag * 1000, dark * 1000);
 				if (eventAt[net] < 0)
 					printf("-");
 				else
@@ -2224,8 +2249,10 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 		double frames = 0, was = 0, longest = 0, loss = 0;
 		for (NSUInteger i = 0; i < l.count; i++) {
 			// digits and the words, whatever the app knows
-			plain &= [l[i] rangeOfString:@"^1,[12],[0-9]+,(start|steady|paused)(,(-?[0-9]+([.][0-9]+)?)?)+,(ps5|mac|both)?$"
-			                     options:NSRegularExpressionSearch]
+			plain &= [l[i]
+			             rangeOfString:
+			                 @"^1,[12],[0-9]+,(start|steady|paused)(,(-?[0-9]+([.][0-9]+)?)?)+,(ps5|mac|both)?(,([0-9]+([.][0-9]+)?)?){3}$"
+			                   options:NSRegularExpressionSearch]
 			             .length == l[i].length;
 			wide &= [l[i] componentsSeparatedByString:@","].count == names.count;
 			double ms = at(i, @"elapsed_ms").doubleValue,
@@ -2244,7 +2271,7 @@ static BOOL screenOff(void) { // locked or asleep: macOS draws nothing then
 			loss = MAX(loss, at(i, @"packet_loss_pct").doubleValue);
 		}
 		want(@"only numbers and the known words", plain && l.count && ![s containsString:@"SECRET"] && ![s containsString:@"192.168"]);
-		want(@"as many values as names in every line", wide && names.count == 27);
+		want(@"as many values as names in every line", wide && names.count == 30);
 		want(@"the router and the side of the losses", sides && [at(3, @"router_ms") isEqual:@"3.0"] &&
 		                                                   [at(3, @"router_max_ms") isEqual:@"3.0"] &&
 		                                                   [at(3, @"router_lost") isEqual:@"0"]);
@@ -5934,11 +5961,12 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 			rows(@"the details: picture and frames", [row(@"Picture") isEqual:@"1920×1080"] && about(@"Frames", 60, 6) &&
 			                                             [row(@"Frames") hasSuffix:@" fps"] && [row(@"Lost") isEqual:@"0"]);
 			rows(@"network", [row(@"Speed") hasSuffix:@" Mbit/s"] && about(@"Between frames", 17, 12) &&
-			                     [row(@"Lost packets") isEqual:@"2.0%"] && [row(@"Round trip") isEqual:@"3.1 ms at the start"] &&
+			                     [row(@"Lost packets") isEqual:@"2.0%"] && [row(@"Round trip") isEqual:@"3.1 ms"] &&
 			                     [row(@"Jitter") hasSuffix:@" ms"]);
 			// the pauses between the parts of this test put the stream behind a little; the exact numbers are checked in --timingtest
 			rows(@"buffer", [row(@"Chosen delay") isEqual:@"1000 ms"] && about(@"Real delay", 950, 60) && about(@"To spare", 920, 90) &&
 			                    [row(@"In the queue") hasSuffix:@" ms"] && [row(@"Needed here") isEqual:@"–"]);
+			rows(@"what macOS decodes itself has no times", [row(@"Decode, draw") isEqual:@"macOS does it"]);
 			rows(@"nothing is orange", !orange(@"fps") && !orange(@"Mbit/s"));
 			rows(@"no router, no side", [row(@"Mac to router") isEqual:@"–"] && [row(@"Trouble") isEqual:@"–"] && !orange(@"–"));
 			[self shot:self.win.contentView to:shotName(@"-details.png")];
@@ -6330,6 +6358,279 @@ static int taps(Way (^way)(int i)) { return tapsBy(512, 48000, 0.012, way); }
 		look(@"switching off does not stop the picture", 1.6, NO, 90);
 		look(@"off again", 1, NO, 70);
 		printf("sharp done\n");
+		fflush(stdout);
+		exit(bad);
+	}];
+}
+
+// Ultra Low: the rule for its delay, the queue of its sound, and a clip. It is switched on and off while playing, frames get lost and come
+// unevenly. The number drawn in every frame of the clip shows whether the right one is on the screen.
+- (void)ultratest:(NSString *)file hdr:(NSString *)hdr out:(NSString *)png {
+	NSArray<NSData *> * (^cut)(NSString *) = ^(NSString *path) {
+		NSData *d = [NSData dataWithContentsOfFile:path];
+		const uint8_t *p = d.bytes;
+		NSMutableArray<NSData *> *a = [NSMutableArray new];
+		size_t last = SIZE_MAX;
+		for (size_t i = 0; i + 5 < d.length; i++)
+			if (!p[i] && !p[i + 1] && !p[i + 2] && p[i + 3] == 1 && ((p[i + 4] >> 1) & 0x3f) == 35) {
+				if (last != SIZE_MAX) [a addObject:[d subdataWithRange:NSMakeRange(last, i - last)]];
+				last = i;
+				i += 4;
+			}
+		return a;
+	};
+	__block BOOL bad = NO;
+	void (^want)(NSString *, BOOL) = ^(NSString *n, BOOL ok) {
+		bad |= !ok;
+		printf("%s %s\n", ok ? "ok  " : "FAIL", n.UTF8String);
+		fflush(stdout);
+	};
+	// 1. the rule
+	__block Few f = {0};
+	double (^run)(double, double, double, int) = ^(double d, double need, double typical, int windows) { // in ms
+		for (int i = 0; i < windows; i++) {
+			addFew(&f, need / 1000, typical / 1000);
+			d = ultraDelay(&f, d);
+		}
+		return d;
+	};
+	BOOL (^is)(double, double) = ^(double ms, double sec) { return (BOOL)(fabs(sec * 1000 - ms) < 1.1); };
+	want(@"frames that all come alike are shown at once", is(0, run(0, 10, 7.5, 20)));
+	double d = run(0, 22, 8, 1);
+	want(@"uneven ones wait for the slowest, after one window", is(23, d));
+	d = run(d, 21, 8, 20);
+	want(@"and it stays while they need about as much", is(23, d));
+	d = run(d, 300, 10, 1);
+	want(@"never more than 50 ms", is(50, d));
+	d = run(d, 12, 5, 2);
+	want(@"two good windows are not enough to get shorter", is(50, d));
+	d = run(d, 12, 5, 1);
+	want(@"then by 5 ms at a time", is(45, d));
+	d = run(d, 12, 5, 20);
+	want(@"down to what they need", is(13, d));
+	d = run(d, 9, 7, 20);
+	want(@"and to nothing", is(0, d));
+	addFew(&f, NAN, NAN);
+	want(@"a window without frames changes nothing", is(0, ultraDelay(&f, d)));
+
+	// 2. the sound: a tone in pieces of 10 ms, taken by a device whose clock is not quite ours
+	Line *l = calloc(1, sizeof *l);
+	void (^tone)(NSString *, double, double, double, double, int, int, int) = ^(NSString *name, double drift, double uneven, double hole,
+	                                                                            double later, int dryMost, int jumpsLeast, int jumpsMost) {
+		lineClear(l);
+		srand(3);
+		float was = 0, step = 0, quiet = 0;
+		int k = 0;
+		for (int c = 0; c * 256 / LINE_RATE < 120; c++) {
+			double now = c * 256 / LINE_RATE * (1 + drift);
+			for (;; k++) {
+				double comes = k * 0.01 + rand() % 100 / 100.0 * uneven;
+				if (k * 0.01 > 50 && k * 0.01 < 50 + hole) comes = 50 + hole;
+				if (comes > now) break;
+				int16_t pcm[960];
+				for (int i = 0; i < 480; i++) pcm[i * 2] = pcm[i * 2 + 1] = 16000 * sin(2 * M_PI * 440 * (k * 480 + i) / LINE_RATE);
+				lineAdd(l, pcm, 480, k * 0.01 + 0.03 + (now > 60 ? later : 0));
+			}
+			float out[512];
+			lineTake(l, out, 256, now + 0.008);
+			float most = 0;
+			for (int i = 0; i < 256; i++) {
+				step = MAX(step, fabsf(out[i * 2] - was));
+				most = MAX(most, fabsf(was = out[i * 2]));
+			}
+			if (now > 0.1 && most < 0.1) quiet += 256 / LINE_RATE;
+		}
+		int dry = l->dry, jumps = l->jumps;
+		want([NSString stringWithFormat:@"sound, %@: %d gaps, moved %d times, silent for %.2f s, no click", name, dry, jumps, quiet],
+		     dry <= dryMost && jumps >= jumpsLeast && jumps <= jumpsMost && quiet < hole + 0.05 && step < 0.05);
+	};
+	tone(@"even", 0, 0, 0, 0, 0, 0, 0);
+	tone(@"a clock that is slow by 100 ppm", 1e-4, 0, 0, 0, 0, 1, 5);
+	tone(@"a clock that is quick by 100 ppm", -1e-4, 0, 0, 0, 0, 1, 5);
+	tone(@"uneven by 5 ms", 0, .005, 0, 0, 0, 0, 2);
+	tone(@"a hole of 0.2 s", 0, 0, .2, 0, 1, 0, 1);
+	tone(@"the delay gets longer by 20 ms", 0, 0, 0, .02, 0, 1, 2);
+	free(l);
+
+	// 3. the way to the PS5 and back, by the packets it confirms. Nothing is sent
+	static ChiakiTakionSendBuffer kept;
+	chiaki_takion_send_buffer_init(&kept, NULL, 16);
+	for (int i = 1; i < 8; i++) {
+		chiaki_takion_send_buffer_push(&kept, i, malloc(8), 8);
+		usleep(i == 6 ? 60000 : 5000); // the PS5 confirms the sixth together with the seventh: that says nothing about the way
+		if (i != 6) chiaki_takion_send_buffer_ack(&kept, i, NULL, NULL);
+	}
+	double back = atomic_load(&kept.rtt_us) / 1000.0;
+	chiaki_takion_send_buffer_fini(&kept);
+	want([NSString stringWithFormat:@"the round trip while playing: %.1f ms", back], back >= 5 && back < 25);
+
+	// 4. from a key and a mouse to the library
+	__block double sent = 0;
+	__block BOOL moved = NO;
+	self.pad.send = ^(ChiakiControllerState *x) {
+		sent = CACurrentMediaTime();
+		moved = x->right_x != 0;
+	};
+	[self.pad beginSession];
+
+	// 5. a clip
+	NSArray<NSData *> *aus = cut(file), *deep = cut(hdr);
+	Player *pl = self.player;
+	[self setVolume:0 muted:YES]; // only silence is played
+	[pl reset];
+	[pl setHEVC:YES hdr:NO];
+	[pl setChannels:2 rate:48000];
+	__block int drop = 0, asked = 0;
+	__block double uneven = 0;
+	__block BOOL stop = NO;
+	pl.needKeyframe = ^{ asked++; };
+	const int loop = 1260;
+	double zero = CACurrentMediaTime() + 0.2;
+	[NSThread detachNewThreadWithBlock:^{
+		int16_t pcm[960] = {0};
+		uint32_t dice = 7;
+		double due = 0;
+		for (int i = 0; !stop; i++) {
+			dice = dice * 1103515245 + 12345;
+			due = MAX(due, i / FPS + (dice >> 16) % 100 / 100.0 * uneven);
+			double w = zero + due - CACurrentMediaTime();
+			if (w > 0) usleep(w * 1e6);
+			for (int k = 0; k < (i % 3 ? 2 : 1); k++) [pl pushPCM:pcm samples:480];
+			if (drop > 0 && (drop < 7 || i % 60 == 38)) { // the next keyframe comes a quarter of a second later
+				drop--;
+				continue;
+			}
+			[pl pushVideo:aus[i % loop].bytes size:aus[i % loop].length index:i & 0xffff];
+		}
+	}];
+	void (^main)(void (^)(void)) = ^(void (^b)(void)) { dispatch_sync(dispatch_get_main_queue(), b); };
+	NSString * (^way)(void) = ^{ return pl.ultraWay; };
+	AudioObjectID out = usualDevice(NO);
+	if (!out) printf("     this Mac has no sound output: that part is not tested\n");
+	void (^look)(NSString *, double, BOOL, int) = ^(NSString *name, double sec, BOOL quick,
+	                                                int freeze) { // watch the screen for some seconds
+		int was = -1, wrong = 0, back = 0, seen = 0;
+		double begin = CACurrentMediaTime(), change = begin, end = begin + sec, pause = 0, behind = 0;
+		while (CACurrentMediaTime() < end) {
+			@autoreleasepool {
+				double now = CACurrentMediaTime();
+				int n = [pl shownNumber];
+				if (n >= 0 && n != was) {
+					int about = (now - zero) * FPS, late = ((about - n) % loop + loop) % loop;
+					pause = MAX(pause, now - change);
+					change = now;
+					back += was >= 0 && ((n - was) % loop + loop) % loop > loop / 2;
+					was = n;
+					seen++;
+					behind += late / FPS;
+					wrong += late > 24;
+				}
+			}
+			usleep(2000);
+		}
+		pause = MAX(pause, CACurrentMediaTime() - change);
+		NSString *w = way();
+		BOOL right = [w hasPrefix:quick ? @"picture 1 1" : @"picture 0 0"] && (!out || quick != [w containsString:@"sound 0"]);
+		__block Timing t;
+		dispatch_semaphore_t got = dispatch_semaphore_create(0);
+		[pl timing:MIN(sec, 5)
+		      then:^(Timing x) {
+			      t = x;
+			      dispatch_semaphore_signal(got);
+		      }];
+		dispatch_semaphore_wait(got, DISPATCH_TIME_FOREVER);
+		BOOL ok = right && wrong <= 1 && !back && pause * 1000 < freeze && seen > (sec - freeze / 1000.0) * 60 * 0.8;
+		bad |= !ok;
+		printf(
+		    "%s %s | %s | %d frames in %.1f s, %d out of place, %d backwards, longest pause %.0f ms | drawn %.0f ms behind, on the screen "
+		    "%.1f, decoding %.1f, drawing %.1f, needs %.1f, usually %.1f, late %d, delay %.0f\n",
+		    ok ? "ok  " : "FAIL", name.UTF8String, w.UTF8String, seen, sec, wrong, back, pause * 1000, behind / MAX(seen, 1) * 1000,
+		    t.shown * 1000, t.decode95 * 1000, t.draw95 * 1000, t.need * 1000, t.typical * 1000, t.late, pl.delay * 1000);
+		fflush(stdout);
+	};
+	[NSThread detachNewThreadWithBlock:^{
+		usleep(1500000);
+		look(@"the usual way", 1.5, NO, 90);
+		main(^{ [self useUltra]; });
+		usleep(1300000); // it begins at a keyframe, and the sound's device needs a moment
+		look(@"Ultra Low", 3, YES, 90);
+		main(^{ [self miniReport:"ultra" png:png]; });
+		double wrong = [pl wrongColours];
+		want([NSString stringWithFormat:@"the colours are those of macOS, %.2f of 255 off", wrong], wrong >= 0 && wrong < 1.5);
+		asked = 0;
+		drop = 7;
+		look(@"seven frames lost", 1.6, YES, 520);
+		want(@"a keyframe was asked for", asked > 0);
+		main(^{ [self.win setContentSize:NSMakeSize(1000, 562)]; });
+		look(@"another window size", 1, YES, 120);
+		main(^{ [self toggleMini:nil]; });
+		usleep(400000);
+		look(@"the mini window", 1, YES, 120);
+		main(^{ [self toggleMini:nil]; });
+		usleep(400000);
+
+		__block NSMutableArray<NSNumber *> *keys = [NSMutableArray new], *mouse = [NSMutableArray new];
+		main(^{ self.keys.captured = YES; });
+		for (int i = 0; i < 60; i++) {
+			__block double t0 = 0;
+			sent = 0;
+			main(^{
+				t0 = CACurrentMediaTime();
+				[self.keys press:13 down:!(i % 2)];
+			});
+			usleep(8000);
+			[keys addObject:@(sent ? sent - t0 : 9)];
+		}
+		for (int i = 0; i < 20; i++) {
+			__block double t0 = 0, first = 0;
+			moved = NO;
+			main(^{ t0 = CACurrentMediaTime(); });
+			for (int k = 0; k < 10; k++) {
+				main(^{ [self.keys moveX:12 y:0 finger:NO]; });
+				usleep(1000);
+				if (moved && !first) first = sent;
+			}
+			usleep(80000); // the stick goes back
+			[mouse addObject:@(first ? first - t0 : 9)];
+		}
+		main(^{ self.keys.captured = NO; });
+		[keys sortUsingSelector:@selector(compare:)];
+		[mouse sortUsingSelector:@selector(compare:)];
+		want([NSString stringWithFormat:@"from a key to the library: %.2f ms, at most %.1f", keys[30].doubleValue * 1000,
+		                                keys[59].doubleValue * 1000],
+		     keys[30].doubleValue < .003);
+		want([NSString
+		         stringWithFormat:@"from the mouse: %.1f ms, at most %.1f", mouse[10].doubleValue * 1000, mouse[19].doubleValue * 1000],
+		     mouse[10].doubleValue < .012);
+
+		uneven = .03;
+		usleep(12e6);
+		look(@"frames come up to 30 ms late, and the delay follows", 3, YES, 120);
+		double longer = pl.delay;
+		want([NSString stringWithFormat:@"it is %.0f ms now", longer * 1000], longer > .015 && longer <= .05);
+		uneven = 0;
+		main(^{ [self useDelay:@.15]; });
+		usleep(1300000);
+		look(@"switched off", 1.5, NO, 90);
+		main(^{ [self useUltra]; });
+		usleep(1300000);
+		look(@"and on again", 1.5, YES, 90);
+		stop = YES;
+		usleep(100000);
+		// HDR stays with macOS
+		[pl reset];
+		[pl setHEVC:YES hdr:YES];
+		double t0 = CACurrentMediaTime();
+		for (int i = 0; i < 120; i++) {
+			double w = t0 + i / FPS - CACurrentMediaTime();
+			if (w > 0) usleep(w * 1e6);
+			[pl pushVideo:deep[i % deep.count].bytes size:deep[i % deep.count].length index:i];
+		}
+		CGSize z = pl.shownSize;
+		want([NSString stringWithFormat:@"HDR goes the usual way: %@, %.0fx%.0f", way(), z.width, z.height],
+		     [way() hasPrefix:@"picture 0 0"] && z.width > 0);
+		main(^{ [pl reset]; });
+		printf(bad ? "\n" : "ultra ok\n");
 		fflush(stdout);
 		exit(bad);
 	}];

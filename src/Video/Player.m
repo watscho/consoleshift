@@ -2,7 +2,9 @@
 #import "Devices.h"
 #import "Log.h"
 #import "Recorder.h"
+#import "Screen.h"
 #import "Sharper.h"
+#import "Speaker.h"
 #import <AppKit/AppKit.h>
 #import <CoreImage/CoreImage.h>
 #import <CoreMedia/CoreMedia.h>
@@ -95,11 +97,16 @@ static double clockNext(Clock *c, double arr, double step) {
 	NSMutableArray *_soon;    // compressed frames waiting for their turn
 	dispatch_source_t _soonTick;
 	double _sharpAsk;
+	// Ultra Low
+	Screen *_screen;
+	Speaker *_quick;
+	BOOL _wantUltra, _ultra;  // chosen, and the same for the player's queue
+	BOOL _onScreen, _quickOn; // the last frame, the last sound went that way
 }
 
 - (instancetype)init {
 	self = [super init];
-	_q = dispatch_queue_create("player", DISPATCH_QUEUE_SERIAL);
+	_q = dispatch_queue_create("player", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
 	_layer = [AVSampleBufferDisplayLayer layer];
 	_layer.videoGravity = AVLayerVideoGravityResizeAspect;
 	_layer.backgroundColor = NSColor.blackColor.CGColor;
@@ -119,7 +126,13 @@ static double clockNext(Clock *c, double arr, double step) {
 	_soon = [NSMutableArray new];
 	_replayLen = 30;
 	_next = [NSMutableArray new];
+	_screen = [Screen new];
+	_quick = [Speaker new];
 	__weak Player *me = self;
+	_screen.told = ^(Drawn d) {
+		Player *p = me;
+		if (p) dispatch_async(p->_q, ^{ [p noteDrawn:d]; });
+	};
 	[NSNotificationCenter.defaultCenter addObserverForName:AVSampleBufferAudioRendererWasFlushedAutomaticallyNotification
 	                                                object:nil
 	                                                 queue:nil
@@ -147,7 +160,7 @@ static double clockNext(Clock *c, double arr, double step) {
 // and make the file start showing at what was on screen when the button was pressed.
 - (void)recordFromScreen {
 	if (!_ring.count || !_vfmt) return; // nothing in memory: recording starts with the next keyframe
-	double seen = _delay < 0.05 ? _ring.lastObject->pts : CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase)) + self.early;
+	double seen = _delay < 0.05 || _ultra ? _ring.lastObject->pts : CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase)) + self.early;
 	seen = MIN(MAX(seen, _ring[0]->pts), _ring.lastObject->pts);
 	NSUInteger k = 0;
 	for (NSUInteger i = 1; i < _ring.count && _ring[i]->pts <= seen; i++)
@@ -298,6 +311,9 @@ static double clockNext(Clock *c, double arr, double step) {
 		[self closeFile];
 		[self clearRing];
 		[self stopSharp:NO];
+		[self->_screen hide:0];
+		[self->_quick stop];
+		self->_onScreen = self->_quickOn = NO;
 		self->_sharpBad = NO;
 		self->_started = NO;
 		self->_waitKey = YES;
@@ -332,6 +348,7 @@ static double clockNext(Clock *c, double arr, double step) {
 		self->_ar.volume = v;
 		self->_ar.muted = m;
 	});
+	[_quick setVolume:v muted:m];
 }
 - (NSString *)soundState {
 	__block NSString *s;
@@ -343,6 +360,7 @@ static double clockNext(Clock *c, double arr, double step) {
 // Making a new output instead stops the picture for 0.1 s. So from then on it gets the device of macOS by its UID, and a new one when that
 // changes.
 - (void)playOn:(NSString *)uid {
+	[_quick playOn:uid];
 	dispatch_async(_q, ^{
 		NSString *now = self->_ar.audioOutputDeviceUniqueID, *to = uid ?: now ? uidOfDevice(usualDevice(NO)) : nil;
 		self->_speaker = [uid copy];
@@ -406,7 +424,7 @@ static double clockNext(Clock *c, double arr, double step) {
 // ---- The clock
 
 - (double)early {
-	return _delay < 0.05 ? 0 : MAX(SOUND_DELAY - _delay, 0);
+	return _delay < 0.05 || _ultra ? 0 : MAX(SOUND_DELAY - _delay, 0);
 }
 
 // Display clock. While playing, a new time takes effect only if it is set for a moment slightly ahead (atHostTime):
@@ -426,9 +444,10 @@ static double clockNext(Clock *c, double arr, double step) {
 }
 
 - (void)setDelay:(double)delay {
+	BOOL same = MAX(delay, SOUND_DELAY) == MAX(_delay, SOUND_DELAY); // then the clock stays as it is
 	_delay = delay;
 	dispatch_async(_q, ^{
-		if (self->_started) [self syncClock:YES];
+		if (self->_started && !(self->_ultra && same)) [self syncClock:YES];
 		for (int i = 0; i < self->_beats.n; i++) self->_beats.b[i].left = NAN; // they were shown with the old delay
 		self->_settled = CACurrentMediaTime() + 0.1;
 	});
@@ -637,7 +656,7 @@ static double clockNext(Clock *c, double arr, double step) {
 	if (!CMSampleBufferCreateReady(NULL, bb, _vfmt, 1, 1, &ti, 1, &sz, &sb)) {
 		CFMutableDictionaryRef at = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(CMSampleBufferGetSampleAttachmentsArray(sb, true), 0);
 		if (!key) CFDictionarySetValue(at, kCMSampleAttachmentKey_NotSync, kCFBooleanTrue);
-		if (_delay < 0.05) CFDictionarySetValue(at, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
+		if (_delay < 0.05 || _ultra) CFDictionarySetValue(at, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
 		[self show:sb key:key at:now];
 		CFRelease(sb);
 	}
@@ -647,15 +666,17 @@ static double clockNext(Clock *c, double arr, double step) {
 // ---- Sharper picture. A finished big frame takes ten times the memory of a small one, so with a long delay the frames wait compressed and
 // are drawn just before their time.
 #define AHEAD 0.15 // seconds before the frame is due
+#define NUMBER CFSTR("local.consoleshift.number")
 
 - (void)setPixels:(CGSize)z {
 	_pixels = z;
+	_screen.size = z;
 	dispatch_async(_q, ^{ self->_sharper.target = z; });
 }
 
 - (void)show:(CMSampleBufferRef)sb key:(BOOL)key at:(double)now {
-	if (!self.sharp) _sharpBad = NO; // switching it off and on tries again
-	BOOL want = self.sharp && !_sharpBad;
+	if (!self.sharp && !_ultra) _sharpBad = NO; // switching it off and on tries again
+	BOOL want = (self.sharp || _ultra) && !_sharpBad;
 	if (want != _sharpOn) { // the decoder can only change at a keyframe
 		if (key)
 			want ? [self startSharp] : [self stopSharp:YES];
@@ -665,9 +686,10 @@ static double clockNext(Clock *c, double arr, double step) {
 		}
 	}
 	if (!_sharpOn) {
-		[_vr enqueueSampleBuffer:sb];
+		[self usual:sb];
 		return;
 	}
+	CMSetAttachment(sb, NUMBER, (__bridge CFNumberRef) @(_all.frames), kCMAttachmentMode_ShouldNotPropagate);
 	[_soon addObject:(__bridge id)sb];
 	[self feedSharp];
 }
@@ -690,13 +712,13 @@ static double clockNext(Clock *c, double arr, double step) {
 	__weak Player *me = self;
 	dispatch_source_set_event_handler(_soonTick, ^{ [me feedSharp]; });
 	dispatch_resume(_soonTick);
-	LogLine(@"sharper picture: on");
+	LogLine(@"own decoder: on, sharper %d, ultra low %d", self.sharp, _ultra);
 }
 
 - (void)stopSharp:(BOOL)showRest { // the frames that still wait depend on each other, so they go through the same decoder
 	if (!_sharpOn) return;
 	if (showRest) {
-		for (id sb in _soon) [_sharper push:(__bridge CMSampleBufferRef)sb enlarge:NO];
+		for (id sb in _soon) [_sharper push:(__bridge CMSampleBufferRef)sb number:0 enlarge:NO];
 		[_sharper finish];
 		[self takeSharp];
 	} else
@@ -705,19 +727,22 @@ static double clockNext(Clock *c, double arr, double step) {
 	dispatch_source_cancel(_soonTick);
 	_soonTick = nil;
 	_sharpOn = NO;
-	LogLine(@"sharper picture: off");
+	LogLine(@"own decoder: off");
 }
 
 - (void)feedSharp {
 	if (!_sharpOn) return;
 	double t = CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase));
 	NSUInteger n = 0;
+	BOOL now = _delay < 0.05 || _ultra;
 	for (id x in _soon) {
 		CMSampleBufferRef sb = (__bridge CMSampleBufferRef)x;
 		double left = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sb)) - t;
-		if (_delay >= 0.05 && left > AHEAD) break;
+		if (!now && left > AHEAD) break;
 		n++;
-		if ([_sharper push:sb enlarge:_delay < 0.05 || left > 0]) continue; // too late to be seen: only the next frames need it
+		NSNumber *number = (__bridge NSNumber *)CMGetAttachment(sb, NUMBER, NULL);
+		if ([_sharper push:sb number:number.intValue enlarge:self.sharp && (now || left > 0)])
+			continue; // too late to be seen: only the next frames need it
 		[self stopSharp:NO];
 		_sharpBad = YES; // back to the usual way
 		_waitKey = YES;
@@ -729,16 +754,106 @@ static double clockNext(Clock *c, double arr, double step) {
 
 - (void)takeSharp {
 	CMSampleBufferRef sb;
+	Made m;
 	double now = CACurrentMediaTime();
 	if (_sharpOn && _sharper.broken && now - _sharpAsk > 0.5) { // nothing new can be shown until a keyframe
 		_sharpAsk = now;
 		if (self.needKeyframe) self.needKeyframe();
 	}
-	while (_sharpOn && (sb = [_sharper take])) {
-		[_vr enqueueSampleBuffer:sb];
+	while (_sharpOn && (sb = [_sharper take:&m])) {
+		Beat *b = beatOf(&_beats, m.number);
+		if (b) b->decode = m.decode, b->draw = m.draw;
+		[self putOut:sb number:m.number];
 		CFRelease(sb);
 	}
 }
+
+// ---- Ultra Low
+
+- (CALayer *)front {
+	return _screen.layer;
+}
+
+- (void)setUltra:(BOOL)on {
+	if (on) [_screen prepare];
+	_wantUltra = on;
+	dispatch_async(_q, ^{ self->_ultra = on; });
+}
+- (BOOL)ultra {
+	return _wantUltra;
+}
+
+- (void)putOut:(CMSampleBufferRef)sb number:(int)n { // a decoded frame
+	CVPixelBufferRef im = CMSampleBufferGetImageBuffer(sb);
+	double pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sb));
+	BOOL own = _ultra && [_screen takes:im];
+	if (own)
+		[_screen show:im number:n at:_delay < 0.0005 ? 0 : _t0 + pts + _delay];
+	else
+		[self usual:sb];
+	_onScreen = own;
+}
+
+- (void)usual:(CMSampleBufferRef)sb { // the way of macOS. The other picture goes when the first frame here has its time
+	[_vr enqueueSampleBuffer:sb];
+	if (!_onScreen) return;
+	_onScreen = NO;
+	double left = CMTimeGetSeconds(CMTimeSubtract(CMSampleBufferGetPresentationTimeStamp(sb), CMTimebaseGetTime(_sync.timebase)));
+	[_screen hide:MIN(MAX(left, 0), 3) + 0.03];
+}
+
+- (void)noteDrawn:(Drawn)d {
+	Beat *b = beatOf(&_beats, d.number);
+	if (!b) return;
+	b->draw += d.draw; // the sharper picture was drawn before
+	if (d.shown) b->shown = d.shown - b->at;
+}
+
+- (BOOL)quickSound:(NSData *)d samples:(size_t)n at:(double)pts { // NO: the usual way
+	if (_ultra && _channels == 2 && _rate == 48000)
+		[_quick start];
+	else if (_quick.on)
+		[_quick stop];
+	BOOL on = _quick.on;
+	if (on && !_quickOn) { // what waits there would be heard twice
+		[_ar flush];
+		[_next removeAllObjects];
+	}
+	_quickOn = on;
+	if (on) [_quick add:d.bytes samples:(int)n place:_t0 + pts delay:_delay];
+	return on;
+}
+
+#ifdef CONSOLESHIFT_TESTS
+- (NSString *)ultraWay {
+	__block NSString *s;
+	dispatch_sync(_q, ^{
+		s = [NSString stringWithFormat:@"picture %d %d sound %d left %d late %.0f", self->_onScreen, self->_screen.on, self->_quickOn,
+		                               self->_screen.skipped, self->_quick.late * 1000];
+	});
+	return s;
+}
+- (double)wrongColours {
+	CVPixelBufferRef pb = [_screen copyShown];
+	if (!pb) return -1;
+	size_t w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb);
+	NSData *ours = [_screen pixels:pb];
+	NSMutableData *theirs = [NSMutableData dataWithLength:w * h * 4];
+	CIContext *cx = [CIContext contextWithOptions:@{kCIContextWorkingColorSpace : NSNull.null}];
+	[cx render:[CIImage imageWithCVPixelBuffer:pb options:@{kCIImageColorSpace : NSNull.null}]
+	      toBitmap:theirs.mutableBytes
+	      rowBytes:w * 4
+	        bounds:CGRectMake(0, 0, w, h)
+	        format:kCIFormatBGRA8
+	    colorSpace:nil];
+	CVPixelBufferRelease(pb);
+	const uint8_t *a = ours.bytes, *b = theirs.bytes;
+	double sum = 0;
+	for (size_t i = 0; i < w * h * 4; i++)
+		if (i % 4 != 3) sum += abs(a[i] - b[i]);
+	return sum / (w * h * 3);
+}
+#endif
 
 - (void)audio:(NSData *)d samples:(size_t)n at:(double)now {
 	if (!_afmt) return;
@@ -752,6 +867,7 @@ static double clockNext(Clock *c, double arr, double step) {
 		c->n = n;
 		[_ringA addObject:c];
 	}
+	if ([self quickSound:d samples:n at:apts]) return;
 	CMBlockBufferRef bb = NULL;
 	if (CMBlockBufferCreateWithMemoryBlock(NULL, NULL, d.length, NULL, NULL, 0, d.length, kCMBlockBufferAssureMemoryNowFlag, &bb)) return;
 	CMBlockBufferReplaceDataBytes(d.bytes, bb, 0, d.length);
@@ -792,19 +908,30 @@ static double clockNext(Clock *c, double arr, double step) {
 static NSString *ms(double sec) { return isnan(sec) ? @"-" : [NSString stringWithFormat:@"%.1f", sec * 1000]; }
 
 - (void)stats:(double)now lost:(int)lost {
-	double lead = _due - CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase)), t = CACurrentMediaTime();
+	double lead = _due - CMTimeGetSeconds(CMTimebaseGetTime(_sync.timebase)), t = CACurrentMediaTime(), must = 0,
+	       spare = _delay < 0.05 || t < _settled ? NAN : lead;
+	BOOL late = lead < ON_TIME;
+	if (_onScreen) { // what is left is counted from the finished picture, and a frame is late when the next one could be there already
+		must = _sharper.cost / 1000 + 0.002;
+		double after = t - _t0 - _vpts + must; // since its place in the stream
+		lead = MAX(_delay, must) - after;
+		spare = _delay > 0.0005 ? _delay - after : NAN;
+		late = lead < -1 / _fps;
+	}
 	if (_all.frames >= WARMUP)
 		addBeat(&_beats, (Beat){.at = now,
 		                        .gap = now - _lastArr,
 		                        .slip = now - _t0 - _vpts,
 		                        .wait = t - now,
-		                        .left = _delay < 0.05 || t < _settled ? NAN : lead,
+		                        .left = spare,
 		                        .loss = self.packetLoss,
 		                        .lost = lost,
-		                        .late = lead < ON_TIME});
+		                        .late = late,
+		                        .number = _all.frames + 1,
+		                        .must = must});
 	_frames++;
 	_all.frames++;
-	if (lead < ON_TIME) _late++, _all.late++;
+	if (late) _late++, _all.late++;
 	_minLead = MIN(_minLead, lead);
 	_maxGap = MAX(_maxGap, now - _lastArr);
 	if (now - _lastArr > 0.08) _jerks++;
@@ -824,8 +951,13 @@ static NSString *ms(double sec) { return isnan(sec) ? @"-" : [NSString stringWit
 			    @"Mac's side %d",
 			    ms(w.way), ms(w.wayMax), w.wayLost, w.lostBy.all, w.lostBy.mac, w.lateBy.all, w.lateBy.mac);
 		if (self.onNet)
-			self.onNet((NetWin){_frames, _lost, _late, _jerks, _minLead, _maxGap, _delay, now - _t0, w.need, w.lostBy, w.lateBy});
-		if (_sharpOn) LogLine(@"sharper picture: %.1f ms for a frame, %lu wait", _sharper.cost, _soon.count);
+			self.onNet(
+			    (NetWin){_frames, _lost, _late, _jerks, _minLead, _maxGap, _delay, now - _t0, w.need, w.lostBy, w.lateBy, w.typical});
+		if (_onScreen || _quickOn)
+			LogLine(@"ULTRA decoding %@ ms, drawing %@ ms, %d left out, sound %.0f ms behind", ms(w.decode95), ms(w.draw95),
+			        _screen.skipped, _quickOn ? _quick.late * 1000 : 100);
+		else if (_sharpOn)
+			LogLine(@"sharper picture: %.1f ms for a frame, %lu wait", _sharper.cost, _soon.count);
 		_statT = now;
 		_jerks = _frames = _lost = _late = _skipped = _vc.shifts = _ac.shifts = 0;
 		_maxGap = 0;
@@ -833,8 +965,13 @@ static NSString *ms(double sec) { return isnan(sec) ? @"-" : [NSString stringWit
 	}
 }
 
+- (CVPixelBufferRef)copyShown CF_RETURNS_RETAINED {
+	CVPixelBufferRef pb = _screen.on ? [_screen copyShown] : NULL;
+	return pb ?: [_vr copyDisplayedPixelBuffer];
+}
+
 - (CGSize)shownSize {
-	CVPixelBufferRef pb = [_vr copyDisplayedPixelBuffer];
+	CVPixelBufferRef pb = [self copyShown];
 	CGSize z = pb ? CGSizeMake(CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb)) : CGSizeZero;
 	CVPixelBufferRelease(pb);
 	return z;
@@ -844,7 +981,7 @@ static NSString *ms(double sec) { return isnan(sec) ? @"-" : [NSString stringWit
 	static CIContext *cx;
 	static uint8_t px[192 * 4];
 	if (!cx) cx = [CIContext contextWithOptions:@{kCIContextWorkingColorSpace : NSNull.null}];
-	CVPixelBufferRef pb = [_vr copyDisplayedPixelBuffer];
+	CVPixelBufferRef pb = [self copyShown];
 	if (!pb) return -1;
 	double k = 192.0 / CVPixelBufferGetWidth(pb); // it may be enlarged
 	CIImage *im = [[CIImage imageWithCVPixelBuffer:pb] imageByApplyingTransform:CGAffineTransformMakeScale(k, k)];
@@ -858,7 +995,7 @@ static NSString *ms(double sec) { return isnan(sec) ? @"-" : [NSString stringWit
 
 // The frame on screen right now. HDR is converted to the normal range so that the image looks right everywhere.
 - (NSData *)png {
-	CVPixelBufferRef pb = [_vr copyDisplayedPixelBuffer];
+	CVPixelBufferRef pb = [self copyShown];
 	if (!pb) return nil;
 	static CIContext *cx;
 	static CGColorSpaceRef rgb;

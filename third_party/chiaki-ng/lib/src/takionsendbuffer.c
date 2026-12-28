@@ -8,6 +8,7 @@
 
 #include <string.h>
 #include <assert.h>
+#include <stdatomic.h>
 
 #define TAKION_DATA_RESEND_TIMEOUT_MS 200
 #define TAKION_DATA_RESEND_WAKEUP_TIMEOUT_MS (TAKION_DATA_RESEND_TIMEOUT_MS/2)
@@ -20,6 +21,7 @@ struct chiaki_takion_send_buffer_packet_t
 	ChiakiSeqNum32 seq_num;
 	uint64_t tries;
 	uint64_t last_send_ms; // chiaki_time_now_monotonic_ms()
+	uint64_t first_send_us; // Added for ConsoleShift on 2026-12-28, see rtt_us
 	uint8_t *buf;
 	size_t buf_size;
 }; // ChiakiTakionSendBufferPacket
@@ -40,6 +42,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_init(ChiakiTakionSendBuf
 	send_buffer->packets_count = 0;
 
 	send_buffer->should_stop = false;
+	atomic_init(&send_buffer->rtt_us, 0); // Added for ConsoleShift on 2026-12-28
 
 	ChiakiErrorCode err = chiaki_mutex_init(&send_buffer->mutex, false);
 	if(err != CHIAKI_ERR_SUCCESS)
@@ -108,6 +111,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_push(ChiakiTakionSendBuf
 	packet->seq_num = seq_num;
 	packet->tries = 0;
 	packet->last_send_ms = chiaki_time_now_monotonic_ms();
+	packet->first_send_us = chiaki_time_now_monotonic_us();
 	packet->buf = buf;
 	packet->buf_size = buf_size;
 
@@ -144,6 +148,15 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_ack(ChiakiTakionSendBuff
 		{
 			if(acked_seq_nums && acked_seq_nums_count)
 				acked_seq_nums[(*acked_seq_nums_count)++] = send_buffer->packets[i].seq_num;
+
+			// Added for ConsoleShift on 2026-12-28: only the confirmed packet itself, and only if it was sent once, or nobody knows which
+			// of them was confirmed. A single slow answer moves the value by a quarter
+			if(send_buffer->packets[i].seq_num == seq_num && !send_buffer->packets[i].tries)
+			{
+				uint64_t took = chiaki_time_now_monotonic_us() - send_buffer->packets[i].first_send_us;
+				uint64_t was = atomic_load(&send_buffer->rtt_us);
+				atomic_store(&send_buffer->rtt_us, was ? (was * 3 + took) / 4 : took);
+			}
 
 			free(send_buffer->packets[i].buf);
 			if(shift_start == SIZE_MAX)

@@ -1,0 +1,30 @@
+# Only while the Macs with Apple silicon are taken: does everything compile?
+name: Compile
+on:
+  push:
+    branches: ["claude/**"]
+permissions:
+  contents: read
+concurrency:
+  group: compile-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers; ls -d /Applications/Xcode*; xcodebuild -version
+      - name: The newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcrun --show-sdk-version
+      - run: brew install openssl@3 opus
+      - name: Compile
+        run: |
+          list=$(ls src/*.m src/*/*.m | sed 's/m$/o/')
+          code=0; make -k BREW="$(brew --prefix)" $(for o in $list; do echo build/obj/$o build/obj-test/$o; done) build/libchiaki.a > out.txt 2>&1 || code=$?
+          grep -vE '^(clang|ar) ' out.txt
+          exit $code

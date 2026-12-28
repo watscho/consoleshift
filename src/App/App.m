@@ -49,6 +49,11 @@ App *gApp;
 	vv.layer = self.player.layer;
 	vv.wantsLayer = YES;
 	[c addSubview:vv];
+	NSView *front = [[GhostView alloc] initWithFrame:c.bounds]; // the picture of Ultra Low, over the usual one
+	front.autoresizingMask = vv.autoresizingMask;
+	front.layer = self.player.front;
+	front.wantsLayer = YES;
+	[c addSubview:front];
 	vv.postsFrameChangedNotifications = YES;
 	__weak App *me = self;
 	for (NSNotificationName n in @[ NSViewFrameDidChangeNotification, NSWindowDidChangeBackingPropertiesNotification ])

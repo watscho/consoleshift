@@ -22,6 +22,7 @@
 @property (nonatomic) double trackSpeed, trackDead; // the same for the trackpad
 @property (nonatomic) double aimSpeed, upSpeed; // for both: how much of the speed is left while L2 aims, and up and down; 1 changes nothing
 @property (nonatomic) BOOL invert, quick;       // quick: the stick follows a mouse with many reports a second sooner
+@property (nonatomic) BOOL often;               // Ultra Low: the stick follows the mouse 250 times a second, not 125
 @property (readonly) BOOL finger;               // the trackpad was moved last, not the mouse
 
 @property (readonly) NSString *profile;             // id of the chosen one

@@ -11,6 +11,12 @@ typedef struct {
 	double loss; // share of packets lost on the way at that moment, 0 to 1
 	int lost;    // frames missing right before it
 	BOOL late;
+	// 0: not known
+	int number;    // to find it again when it has been shown
+	double must;   // what decoding and drawing it takes, if we do that ourselves; its delay has to be that much longer
+	double decode; // from the decoder, seconds
+	double draw;   // from the decoded frame to the finished picture
+	double shown;  // from the arrival until it was on the screen, as the screen says
 } Beat;
 
 #define BEATS 1024 // 17 seconds at 60 fps; older ones are overwritten
@@ -47,17 +53,20 @@ typedef struct {
 	double gap95, gapMax;
 	double slip95; // a delay shorter than this shows some frames late
 	double wait95;
-	double left95, leftMin; // what is left of the delay when a frame is ready
-	double shown;           // the real delay from the arrival to the screen, the middle one of all frames
-	double need;            // the shortest delay that would have shown 99 frames out of 100 in time
-	double loss;            // packets lost on the way, also those the library restored
-	double idle;            // since the last frame arrived, NAN before the first one
-	double way, wayMax;     // to the router and back, the middle one and the slowest. NAN: it does not answer, or not enough
-	int wayLost;            // questions without an answer
-	Blame lostBy, lateBy;   // all 0 if nothing was wrong or the router does not tell
+	double left95, leftMin;  // what is left of the delay when a frame is ready
+	double shown;            // the real delay from the arrival to the screen, the middle one of all frames
+	double decode95, draw95; // NAN: macOS does it and does not tell
+	double typical;          // like `need`, for the middle one of all frames
+	double need;             // the shortest delay that would have shown 99 frames out of 100 in time
+	double loss;             // packets lost on the way, also those the library restored
+	double idle;             // since the last frame arrived, NAN before the first one
+	double way, wayMax;      // to the router and back, the middle one and the slowest. NAN: it does not answer, or not enough
+	int wayLost;             // questions without an answer
+	Blame lostBy, lateBy;    // all 0 if nothing was wrong or the router does not tell
 } Timing;
 
 void addBeat(Beats *s, Beat b);
+Beat *beatOf(Beats *s, int number);              // NULL if it is not among the last ones
 Timing timingSince(const Beats *s, double from); // of the frames that arrived later; `idle` is left at 0, the router at nothing
 
 Side troubleIn(Timing t); // lost and late frames together
@@ -83,3 +92,13 @@ BOOL pictureLost(double met, double last, double now);
 void addNeed(Needs *s, double need);
 double enoughDelay(const Needs *s);       // two windows may be worse: a single pause says nothing. NAN: too few windows to tell
 double autoDelay(Needs *s, double delay); // the delay from now on; ask once after every window
+
+// Ultra Low: the same for a delay between nothing and 0.05 s. A change costs nothing there, so it follows the network much sooner
+#define ULTRA_MOST 0.05
+#define FEWS 3
+typedef struct {
+	double need[FEWS], typical[FEWS];
+	int seen;
+} Few;
+void addFew(Few *s, double need, double typical);
+double ultraDelay(const Few *s, double delay);

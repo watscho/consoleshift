@@ -13,6 +13,7 @@ AudioObjectID soundDevice(NSString *uid, BOOL in); // this one if it is connecte
 NSString *nameOfDevice(AudioObjectID d);           // for the user
 NSString *uidOfDevice(AudioObjectID d);
 NSString *kindOfDevice(AudioObjectID d);     // for the log: a name or a UID could say whose it is
+double wayOfDevice(AudioObjectID d);         // seconds until the sound handed to it is heard. Bluetooth takes 0.1 to 0.3
 BOOL inPad(AudioObjectID d);                 // the speaker and the microphone of a controller on a USB cable
 AudioObjectID padSound(void);                // the one that also moves its handles. 0: there is none, or there are two
 float quieter(AudioObjectID d, int channel); // by how many decibels macOS turns it down, 0: not at all. Channels count from 1

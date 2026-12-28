@@ -10,6 +10,7 @@ typedef struct {
 	int frames, lost, late, jerks;
 	double lead, gap, delay, age, need;
 	Blame lostBy, lateBy; // on whose side
+	double typical;       // what the middle one of the frames needed
 } NetWin;
 
 // Everything counted since the session began. The difference of two gives any interval.
@@ -22,6 +23,7 @@ typedef struct {
 
 @interface Player : NSObject
 @property (nonatomic) AVSampleBufferDisplayLayer *layer;
+@property (nonatomic, readonly) CALayer *front; // the picture of Ultra Low, hidden without it. It belongs over the other one
 
 // ---- The stream coming in, from any thread
 - (void)setHEVC:(BOOL)hevc hdr:(BOOL)hdr;
@@ -38,7 +40,10 @@ typedef struct {
 @property (nonatomic) double delay;    // seconds behind the console; can be changed while playing
 @property (nonatomic) double startFps; // expected frame rate until the real one is measured
 @property (atomic) BOOL sharp;         // enlarge the picture ourselves, with sharper edges; begins and ends at a keyframe
-@property (nonatomic) CGSize pixels;   // the size of the picture's place on screen
+// Ultra Low: the delay is one of at most 0.05 s, we decode and show the frames ourselves, and the sound goes the shortest way. What cannot
+// be done on this Mac or with this picture goes the usual way, also for the moment until the next keyframe
+@property (nonatomic) BOOL ultra;    // set it before the delay that goes with it
+@property (nonatomic) CGSize pixels; // the size of the picture's place on screen
 - (void)setVolume:(float)v muted:(BOOL)m;
 - (void)playOn:(NSString *)uid;                      // the UID of a sound device; nil: wherever macOS sends the sound
 @property (nonatomic, copy) void (^onNoSound)(void); // that device does not play, so the sound went back to where macOS sends it
@@ -63,6 +68,10 @@ typedef struct {
 - (void)waitSaved; // wait until the files are fully written
 
 - (NSString *)soundWay; // tests: the device, pieces of sound that wait, how often they were handed over again, how wrong the clock is, ms
-- (CGSize)shownSize;    // tests: size of the frame on screen in its own pixels
-- (int)shownNumber;     // tests: frame number from tests/clips/count.h265, -1 if there is no picture
+#ifdef CONSOLESHIFT_TESTS
+- (NSString *)ultraWay; // what is quick now, frames left out, how late the sound is, ms
+- (double)wrongColours; // how far what Ultra Low draws is from what macOS makes of the same frame, in 1/255, on average. -1: no frame
+#endif
+- (CGSize)shownSize; // tests: size of the frame on screen in its own pixels
+- (int)shownNumber;  // tests: frame number from tests/clips/count.h265, -1 if there is no picture
 @end

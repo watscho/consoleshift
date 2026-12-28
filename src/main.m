@@ -19,6 +19,7 @@ int main(int argc, const char **argv) {
 		chiaki_log_init(&gCLog, CHIAKI_LOG_INFO | CHIAKI_LOG_WARNING | CHIAKI_LOG_ERROR, chiakiLog,
 		                NULL); // no debug level: keys may show up there
 		if (chiaki_lib_init() != CHIAKI_ERR_SUCCESS) return 1;
+		chiaki_thread_set_affinity_cb(threadBegins, NULL);
 #ifdef CONSOLESHIFT_TESTS
 		if ([NSBundle.mainBundle.bundleIdentifier isEqual:@"local.ps5-view"]) { // self-tests change settings
 			fprintf(stderr, "The test build must not run with the real app's settings. Use tests/isolated.sh\n");

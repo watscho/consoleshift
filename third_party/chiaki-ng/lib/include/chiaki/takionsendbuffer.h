@@ -35,6 +35,8 @@ typedef struct chiaki_takion_send_buffer_t
 	ChiakiCond cond;
 	bool should_stop;
 	ChiakiThread thread;
+	// Added for ConsoleShift on 2026-12-28: the way to the console and back, from the packets it confirms. 0: none so far
+	_Atomic uint64_t rtt_us;
 } ChiakiTakionSendBuffer;
 
 

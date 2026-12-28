@@ -68,6 +68,7 @@ static void lanczos(float *w, size_t from, size_t to) { // for every pixel of th
 @interface Slot : NSObject { // a frame on its way
   @public
 	CMSampleBufferRef out;
+	Made made;
 	BOOL done;
 }
 @end
@@ -160,9 +161,10 @@ static void lanczos(float *w, size_t from, size_t to) { // for every pixel of th
 	return YES;
 }
 
-- (BOOL)push:(CMSampleBufferRef)sb enlarge:(BOOL)yes {
+- (BOOL)push:(CMSampleBufferRef)sb number:(int)n enlarge:(BOOL)yes {
 	if (![self decoderFor:CMSampleBufferGetFormatDescription(sb)]) return NO;
 	Slot *s = [Slot new];
+	s->made.number = n;
 	os_unfair_lock_lock(&_lock);
 	[_line addObject:s];
 	os_unfair_lock_unlock(&_lock);
@@ -183,8 +185,9 @@ static void lanczos(float *w, size_t from, size_t to) { // for every pixel of th
 			    return;
 		    }
 		    self.broken = NO;
+		    s->made.decode = CACurrentMediaTime() - t0;
 		    if (![self draw:im yes:yes done:^(CVPixelBufferRef big) { [self end:s with:big time:ti now:now since:t0]; }])
-			    [self end:s with:im time:ti now:now since:0];
+			    [self end:s with:im time:ti now:now since:t0];
 	    });
 	if (st) [self end:s with:NULL time:ti now:now since:0];
 	return st != kVTInvalidSessionErr;
@@ -200,21 +203,24 @@ static void lanczos(float *w, size_t from, size_t to) { // for every pixel of th
 	if (out && now)
 		CFDictionarySetValue((CFMutableDictionaryRef)CFArrayGetValueAtIndex(CMSampleBufferGetSampleAttachmentsArray(out, true), 0),
 		                     kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
+	double cost = CACurrentMediaTime() - t0;
 	os_unfair_lock_lock(&_lock);
 	s->out = out;
+	if (cost - s->made.decode > 0.0002) s->made.draw = cost - s->made.decode; // less is only the way from one queue to the next
 	s->done = YES;
-	if (t0) _cost += (CACurrentMediaTime() - t0 - _cost) * (_cost ? 0.05 : 1);
+	if (t0) _cost += (cost - _cost) * (_cost ? 0.05 : 1);
 	os_unfair_lock_unlock(&_lock);
 	dispatch_group_leave(_busy);
 	if (self.ready) self.ready();
 }
 
-- (CMSampleBufferRef)take {
+- (CMSampleBufferRef)take:(Made *)m {
 	CMSampleBufferRef sb = NULL;
 	os_unfair_lock_lock(&_lock);
 	while (!sb && _line.count && _line[0]->done) {
 		sb = _line[0]->out;
 		_line[0]->out = NULL;
+		*m = _line[0]->made;
 		[_line removeObjectAtIndex:0];
 	}
 	os_unfair_lock_unlock(&_lock);
@@ -229,7 +235,8 @@ static void lanczos(float *w, size_t from, size_t to) { // for every pixel of th
 - (void)clear {
 	[self finish];
 	CMSampleBufferRef sb;
-	while ((sb = [self take])) CFRelease(sb);
+	Made m;
+	while ((sb = [self take:&m])) CFRelease(sb);
 }
 
 // ---- Drawing, on the decoder's thread: frames come one by one

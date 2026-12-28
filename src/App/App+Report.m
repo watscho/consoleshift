@@ -9,7 +9,7 @@
 static NSString *const kColumns =
     @"schema_version,run,elapsed_ms,phase,height,hdr,fps_target,sharp,delay_ms,real_delay_ms,spare_p95_ms,rx_fps,"
     @"rx_mbps,gap_p95_ms,gap_max_ms,jitter_p95_ms,lost,late,packet_loss_pct,queue_p95_ms,round_trip_ms,"
-    @"needed_ms,auto,router_ms,router_max_ms,router_lost,side";
+    @"needed_ms,auto,router_ms,router_max_ms,router_lost,side,ultra,decode_p95_ms,draw_p95_ms";
 
 @implementation App (Report)
 
@@ -74,7 +74,10 @@ static NSString *num(double v, int digits) { return isnan(v) ? @"" : [NSString s
 		num(w.way * 1000, 1),
 		num(w.wayMax * 1000, 1),
 		isnan(w.way) ? @"" : num(w.wayLost, 0),
-		@[ @"", @"ps5", @"mac", @"both" ][side]
+		@[ @"", @"ps5", @"mac", @"both" ][side],
+		num([self ultraOn], 0),
+		num(w.decode95 * 1000, 2),
+		num(w.draw95 * 1000, 2)
 	];
 	if (!_lines) _lines = [NSMutableArray new];
 	[_lines addObject:[x componentsJoinedByString:@","]];

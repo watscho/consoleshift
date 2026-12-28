@@ -1,5 +1,6 @@
-// Speed, Balanced and Quality: picture, frame rate, delay and Sharper Picture in one choice. Which one is on is not saved but seen from the
-// settings themselves, so the two can never disagree. Everything else is Custom, also what somebody chose before there were presets.
+// Ultra Low Latency, Speed, Balanced and Quality: picture, frame rate, delay and Sharper Picture in one choice. Which one is on is not
+// saved but seen from the settings themselves, so the two can never disagree. Everything else is Custom, also what somebody chose before
+// there were presets.
 #import "AppInternal.h"
 
 typedef struct {
@@ -7,9 +8,11 @@ typedef struct {
 	int picture, fps;
 	BOOL sharp;
 	double delay;
+	BOOL ultra; // then the delay changes by itself
 } Preset;
-enum { CUSTOM = 3 }; // the row after the ready ones
+enum { CUSTOM = 4 }; // the row after the ready ones
 static const Preset kPreset[CUSTOM] = {
+    {"Ultra Low Latency", ", for a cable or very good Wi-Fi", PIC_1080, 60, NO, 0, YES},
     {"Speed", ", best with a cable", PIC_1080, 60, NO, 0.05},
     {"Balanced", "", PIC_1080, 60, NO, FIRST_DELAY},
     {"Quality", "", PIC_HDR, 60, YES, FIRST_DELAY}, // without HDR if the screen cannot show it
@@ -30,7 +33,8 @@ static const Preset kPreset[CUSTOM] = {
 	for (; n < CUSTOM; n++) {
 		const Preset *p = kPreset + n;
 		BOOL same = pic == p->picture || (p->picture == PIC_HDR && pic == PIC_1080);
-		if (same && self.player.sharp == p->sharp && fabs(self.player.delay - p->delay) < 0.001) break;
+		if (same && self.player.sharp == p->sharp && [self ultraOn] == p->ultra && (p->ultra || fabs(self.player.delay - p->delay) < 0.001))
+			break;
 	}
 	return n;
 }
@@ -41,7 +45,8 @@ static const Preset kPreset[CUSTOM] = {
 		@"fps" : @(qGet(@"fps")),
 		@"sharp" : @(self.player.sharp),
 		@"delay" : @(self.player.delay),
-		@"auto" : @([self autoOn])
+		@"auto" : @([self autoOn]),
+		@"ultra" : @([self ultraOn])
 	};
 }
 
@@ -49,7 +54,8 @@ static const Preset kPreset[CUSTOM] = {
 	if (n == CUSTOM) return [self presetNow] == CUSTOM ? [self inUse] : [NSUserDefaults.standardUserDefaults dictionaryForKey:@"custom"];
 	const Preset *p = kPreset + n;
 	int pic = p->picture == PIC_HDR && ![self canHDR] ? PIC_1080 : p->picture;
-	return @{@"picture" : @(pic), @"fps" : @(p->fps), @"sharp" : @(p->sharp), @"delay" : @(p->delay), @"auto" : @NO};
+	return
+	    @{@"picture" : @(pic), @"fps" : @(p->fps), @"sharp" : @(p->sharp), @"delay" : @(p->delay), @"auto" : @NO, @"ultra" : @(p->ultra)};
 }
 
 - (BOOL)isNew:(NSDictionary *)d { // the console changes these two only with a new connection
@@ -72,7 +78,7 @@ static const Preset kPreset[CUSTOM] = {
 		i.subtitle = @"Your own settings, once you change something";
 		return NO;
 	}
-	NSString *late = [d[@"auto"] boolValue] ? @"Auto" : delayName([d[@"delay"] doubleValue]);
+	NSString *late = [d[@"ultra"] boolValue] ? @"Ultra Low" : [d[@"auto"] boolValue] ? @"Auto" : delayName([d[@"delay"] doubleValue]);
 	NSMutableString *s = [NSMutableString
 	    stringWithFormat:@"%@, %@, delay %@", qName(@"picture", [d[@"picture"] intValue]), qName(@"fps", [d[@"fps"] intValue]), late];
 	if ([d[@"sharp"] boolValue]) [s appendString:@", Sharper Picture"];
@@ -96,7 +102,7 @@ static const Preset kPreset[CUSTOM] = {
 	for (NSString *k in @[ @"picture", @"fps" ]) [u setInteger:[d[k] intValue] forKey:k];
 	[self useSharp:[d[@"sharp"] boolValue]];
 	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(slid:) object:nil];
-	[self keep:[d[@"delay"] doubleValue] auto:[d[@"auto"] boolValue]];
+	[self keep:[d[@"delay"] doubleValue] auto:[d[@"auto"] boolValue] ultra:[d[@"ultra"] boolValue]];
 	[self syncQuality];
 	[self forgetNet];
 	NSString *name = n < CUSTOM ? @(kPreset[n].name) : @"Custom";
