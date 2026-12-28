@@ -2,6 +2,7 @@
 # Runs the self-tests: tests/run.sh <test app> [name of one test]
 # No console, controller or permission is needed. Windows appear for up to two minutes; do not close them. With CONSOLESHIFT_QUIET=1 they are
 # invisible and never take the focus, so somebody can go on using the Mac.
+# With CONSOLESHIFT_ALONE=1 they run one after another and may take longer, for a slow Mac or a virtual one. That takes ten minutes.
 # Every test runs in its own copy of the app with its own settings and home folder, so your accounts are never touched.
 set -uo pipefail
 APP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; ONLY="${2:-}"
@@ -15,6 +16,7 @@ NAMES=(); PIDS=()
 # start <name> <seconds allowed> <text that must be in the output> <arguments...>
 start() {
 	local name=$1 limit=$2 want=$3; shift 3
+	[ -z "${CONSOLESHIFT_ALONE:-}" ] || limit=$((limit * 2))
 	[ -z "$ONLY" ] || [ "$ONLY" = "$name" ] || return 0
 	local dir="$OUT/$name"; mkdir -p "$dir"
 	(
@@ -28,6 +30,7 @@ start() {
 		fi
 	) 2>/dev/null &
 	NAMES+=("$name"); PIDS+=($!)
+	[ -z "${CONSOLESHIFT_ALONE:-}" ] || wait $!
 }
 
 start accounts   10 'saved 1, read back the same 1'  --listtest

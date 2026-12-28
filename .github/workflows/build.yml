@@ -25,7 +25,24 @@ jobs:
           make 2>&1 | tee build.txt
           ! grep -E '^src/.*(warning|error):' build.txt
       - name: Self-tests
-        run: make test
+        run: CONSOLESHIFT_ALONE=1 make test
+      - name: What the failed tests said
+        if: always()
+        run: |
+          cd build/test/results
+          for t in $(ls -d */ | tr -d /); do
+            [ -f $t/failed ] || [ $t = ultra ] || continue
+            echo "::group::$t"; tail -n 80 $t/output.txt; tail -n 15 $t/errors.txt; echo "::endgroup::"
+          done
+      - name: Pictures
+        if: always()
+        run: |
+          cd build/test/results
+          for p in ultra presets numbers home; do
+            [ -f $p.png ] || continue
+            sips -s format jpeg -s formatOptions 60 -Z 900 $p.png --out $p.jpg > /dev/null
+            echo "PICTURE $p"; base64 -i $p.jpg | fold -w 4000; echo "END $p"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
